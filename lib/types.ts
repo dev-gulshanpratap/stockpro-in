@@ -1,0 +1,129 @@
+export interface SearchResult {
+  symbol: string;
+  name: string;
+  exchange: string;
+  sector: string;
+}
+
+export interface StockSummary {
+  symbol: string;
+  name: string;
+  currency: string;
+  current_price: number;
+  previous_close: number;
+  day_change: number;
+  day_change_pct: number;
+  market_cap: number | null;
+  pe_ratio: number | null;
+  week_52_high: number;
+  week_52_low: number;
+  volume: number;
+  avg_volume: number;
+  open_price: number;
+  day_high: number;
+  day_low: number;
+  market_status: string;  // "open" | "closed" | "pre-market"
+}
+
+export interface OHLCVBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface HistoryResponse {
+  symbol: string;
+  period: string;
+  interval: string;
+  bars: OHLCVBar[];
+}
+
+export interface IndicatorData {
+  date: string;
+  sma_20?: number | null;
+  sma_50?: number | null;
+  ema_9?: number | null;
+  ema_21?: number | null;
+  rsi?: number | null;
+  macd?: number | null;
+  macd_signal?: number | null;
+  macd_histogram?: number | null;
+  bb_upper?: number | null;
+  bb_middle?: number | null;
+  bb_lower?: number | null;
+  vwap?: number | null;
+  supertrend?: number | null;
+  supertrend_direction?: number | null;
+}
+
+export interface IndicatorResponse {
+  symbol: string;
+  period: string;
+  interval: string;
+  data: IndicatorData[];
+}
+
+export interface PricePoint {
+  timestamp: string;
+  predicted_price: number;
+  lower_bound: number;
+  upper_bound: number;
+  change_pct: number;
+}
+
+export interface PredictionSignal {
+  direction: string;  // "BULLISH" | "BEARISH" | "NEUTRAL"
+  strength: number;
+  confidence: number;
+  support_level: number;
+  resistance_level: number;
+}
+
+export interface ModelMetrics {
+  mae: number;
+  rmse: number;
+  directional_accuracy: number;
+  model_name: string;
+}
+
+export interface PredictionResponse {
+  symbol: string;
+  current_price: number;
+  prediction_15min: PricePoint;
+  prediction_30hr: PricePoint[];
+  signal: PredictionSignal;
+  metrics: ModelMetrics;
+  analysis_summary: string;
+  generated_at: string;
+}
+
+export interface NewsArticle {
+  title: string;
+  source: string;
+  url: string;
+  published: string;
+  sentiment_score: number;
+  sentiment_label: string;
+}
+
+export interface SentimentResponse {
+  symbol: string;
+  overall_score: number;
+  overall_label: string;
+  articles: NewsArticle[];
+}
+
+export interface BacktestResult {
+  symbol: string;
+  strategy_return_pct: number;
+  buyhold_return_pct: number;
+  max_drawdown_pct: number;
+  sharpe_ratio: number;
+  total_trades: number;
+  winning_trades: number;
+  losing_trades: number;
+  trades: any[];
+}
