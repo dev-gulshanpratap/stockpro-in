@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Activity } from "lucide-react";
 import { IndicesBar } from "@/components/IndicesBar";
+import { StockExplorer } from "@/components/StockExplorer";
 import { StockSearch } from "@/components/StockSearch";
 import { StatsCards } from "@/components/StatsCards";
 import { PriceChart } from "@/components/PriceChart";
@@ -24,6 +25,7 @@ export default function Home() {
   // State for on-demand actions
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
   const [predLoading, setPredLoading] = useState(false);
+  const [predictionHorizon, setPredictionHorizon] = useState(120); // default 2hr
   
   const [sentiment, setSentiment] = useState<SentimentResponse | null>(null);
   const [sentLoading, setSentLoading] = useState(false);
@@ -55,7 +57,7 @@ export default function Home() {
   const handleGeneratePrediction = async () => {
     setPredLoading(true);
     try {
-      const res = await api.getPrediction(ticker);
+      const res = await api.getPrediction(ticker, predictionHorizon);
       setPrediction(res);
     } catch (err) {
       console.error(err);
@@ -112,6 +114,9 @@ export default function Home() {
       {/* Groww-style Indices Bar */}
       <IndicesBar onSelectIndex={setTicker} />
 
+      {/* Groww-style Explore Stocks by Sector/Category */}
+      <StockExplorer currentTicker={ticker} onSelectStock={setTicker} />
+
       {/* Ticker Header */}
       {summary && !dataLoading && (
         <div className="flex items-center gap-3 mt-4">
@@ -150,13 +155,38 @@ export default function Home() {
 
       {/* AI Prediction Full Width Panel */}
       <section className="mb-8">
-        <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-          AI Forecaster
-        </h3>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-xl font-bold flex items-center gap-2">
+            AI Forecaster
+          </h3>
+          <div className="flex items-center gap-1 bg-secondary/50 rounded-lg p-1">
+            {[
+              { label: "5m", value: 5 },
+              { label: "10m", value: 10 },
+              { label: "15m", value: 15 },
+              { label: "30m", value: 30 },
+              { label: "1h", value: 60 },
+              { label: "2h", value: 120 },
+            ].map(opt => (
+              <button
+                key={opt.value}
+                onClick={() => setPredictionHorizon(opt.value)}
+                className={`px-3 py-1 rounded text-xs font-bold transition-all ${
+                  predictionHorizon === opt.value
+                    ? "bg-primary text-primary-foreground shadow"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <PredictionPanel 
           prediction={prediction} 
           loading={predLoading} 
-          onGenerate={handleGeneratePrediction} 
+          onGenerate={handleGeneratePrediction}
+          horizonMinutes={predictionHorizon}
         />
       </section>
 

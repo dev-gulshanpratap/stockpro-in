@@ -13,7 +13,10 @@ export const api = {
   getSummary: (ticker: string) => fetchAPI<StockSummary>(`/api/stocks/${ticker}/summary`),
   getHistory: (ticker: string, period = '1y', interval = '1d') => fetchAPI<HistoryResponse>(`/api/stocks/${ticker}/history?period=${period}&interval=${interval}`),
   getIndicators: (ticker: string, period = '1y', interval = '1d') => fetchAPI<IndicatorResponse>(`/api/stocks/${ticker}/indicators?period=${period}&interval=${interval}`),
-  getPrediction: (ticker: string) => fetchAPI<PredictionResponse>(`/api/predictions/${ticker}`, { method: 'POST' }),
+  getPrediction: (ticker: string, horizonMinutes = 120) => fetchAPI<PredictionResponse>(`/api/predictions/${ticker}?horizon_minutes=${horizonMinutes}`, { method: 'POST' }),
   getSentiment: (ticker: string) => fetchAPI<SentimentResponse>(`/api/sentiment/${ticker}`),
   runBacktest: (ticker: string) => fetchAPI<BacktestResult>(`/api/backtest/${ticker}`, { method: 'POST', body: '{}' }),
+  getSectors: () => fetchAPI<string[]>(`/api/sectors`),
+  getSectorStocks: (sector: string) => fetchAPI<SearchResult[]>(`/api/sectors/${encodeURIComponent(sector)}`),
+  getStockCount: () => fetchAPI<{ total: number; sectors: number }>(`/api/stocks/count`),
 };

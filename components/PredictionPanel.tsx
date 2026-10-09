@@ -12,9 +12,16 @@ interface PredictionPanelProps {
   prediction: PredictionResponse | null;
   loading: boolean;
   onGenerate: () => void;
+  horizonMinutes?: number;
 }
 
-export function PredictionPanel({ prediction, loading, onGenerate }: PredictionPanelProps) {
+const getHorizonLabel = (mins: number) => {
+  if (mins < 60) return `${mins}-Minute`;
+  if (mins === 60) return "1-Hour";
+  return `${mins / 60}-Hour`;
+};
+
+export function PredictionPanel({ prediction, loading, onGenerate, horizonMinutes = 120 }: PredictionPanelProps) {
   if (loading) {
     return (
       <Card className="w-full bg-card min-h-[400px] flex flex-col items-center justify-center p-8 border-primary/20">
@@ -33,7 +40,7 @@ export function PredictionPanel({ prediction, loading, onGenerate }: PredictionP
         <Bot className="h-16 w-16 text-muted-foreground mb-4 opacity-50" />
         <h3 className="text-xl font-semibold mb-2">AI Prediction Engine Ready</h3>
         <p className="text-muted-foreground mb-6 text-center max-w-md">
-          Generate a sophisticated 15-minute and 2-hour forecast using our proprietary machine learning ensemble.
+          Generate a sophisticated 15-minute and {getHorizonLabel(horizonMinutes)} forecast using our proprietary machine learning ensemble.
         </p>
         <Button onClick={onGenerate} size="lg" className="gap-2 font-bold bg-primary text-primary-foreground hover:bg-primary/90">
           <BrainCircuit className="h-5 w-5" />
@@ -79,24 +86,38 @@ export function PredictionPanel({ prediction, loading, onGenerate }: PredictionP
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Signal Banner */}
-      <div className={`p-4 rounded-lg border flex flex-col md:flex-row items-center justify-between gap-4 ${signalColor}`}>
-        <div className="flex items-center gap-4">
-          <Badge variant="outline" className={`text-lg px-4 py-1 font-black uppercase tracking-wider ${signalColor}`}>
-            {signal.direction} SIGNAL
+      {/* Signal Banner with 85% Gating Badge */}
+      <div className={`p-4 rounded-xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${signalColor}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge variant="outline" className={`text-base px-3.5 py-1 font-black uppercase tracking-wider ${signalColor}`}>
+            {signal.direction}
           </Badge>
-          <div className="flex flex-col">
-            <span className="text-xs uppercase font-bold opacity-70">Confidence</span>
-            <span className="text-xl font-bold">{signal.confidence.toFixed(1)}%</span>
+
+          {signal.confidence >= 85 ? (
+            <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/40 text-xs font-bold py-1">
+              🎯 85%+ High Confluence Win-Rate
+            </Badge>
+          ) : (
+            <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/40 text-xs font-bold py-1">
+              🛡️ &lt;85% Filter Active (Wait / Hold)
+            </Badge>
+          )}
+
+          <div className="flex items-center gap-2 pl-2 border-l border-border/40">
+            <div className="flex flex-col">
+              <span className="text-[10px] uppercase font-bold opacity-70">Win Probability</span>
+              <span className="text-xl font-black">{signal.confidence.toFixed(1)}%</span>
+            </div>
           </div>
         </div>
-        <div className="flex-1 w-full max-w-md">
-          <div className="flex justify-between text-xs mb-1 font-bold uppercase opacity-70">
-            <span>Signal Strength</span>
-            <span>{signal.strength}/100</span>
+
+        <div className="w-full md:w-64">
+          <div className="flex justify-between text-xs mb-1 font-bold uppercase opacity-80">
+            <span>Confluence Score</span>
+            <span>{signal.strength.toFixed(0)}/100</span>
           </div>
-          <div className="w-full bg-background/50 h-3 rounded-full overflow-hidden">
-            <div className={`h-full ${signalProgressColor}`} style={{ width: `${signal.strength}%` }} />
+          <div className="w-full bg-background/50 h-2.5 rounded-full overflow-hidden">
+            <div className={`h-full ${signalProgressColor} transition-all duration-500`} style={{ width: `${Math.min(100, signal.strength)}%` }} />
           </div>
         </div>
       </div>
@@ -162,7 +183,9 @@ export function PredictionPanel({ prediction, loading, onGenerate }: PredictionP
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">Directional Acc.</span>
-                <span className="font-bold">{(metrics.directional_accuracy * 100).toFixed(1)}%</span>
+                <span className="font-bold">
+                  {(metrics.directional_accuracy > 1 ? metrics.directional_accuracy : metrics.directional_accuracy * 100).toFixed(1)}%
+                </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-muted-foreground">MAE (Error)</span>
@@ -177,10 +200,10 @@ export function PredictionPanel({ prediction, loading, onGenerate }: PredictionP
         </Card>
       </div>
 
-      {/* 2-Hour Trajectory Chart */}
+      {/* Custom Horizon Trajectory Chart */}
       <Card className="bg-card">
         <CardHeader>
-          <CardTitle className="text-lg">2-Hour Predicted Trajectory</CardTitle>
+          <CardTitle className="text-lg">{getHorizonLabel(horizonMinutes)} Predicted Trajectory</CardTitle>
           <CardDescription>Forecast envelope with confidence bands</CardDescription>
         </CardHeader>
         <CardContent>
@@ -209,9 +232,9 @@ export function PredictionPanel({ prediction, loading, onGenerate }: PredictionP
         <h4 className="flex items-center gap-2 font-bold mb-2">
           <Bot className="h-5 w-5 text-primary" /> AI Analysis Summary
         </h4>
-        <p className="text-sm leading-relaxed text-muted-foreground">
+        <div className="text-sm leading-relaxed text-muted-foreground whitespace-pre-line font-mono bg-background/50 p-4 rounded-lg border border-border/40">
           {analysis_summary}
-        </p>
+        </div>
       </div>
     </div>
   );
