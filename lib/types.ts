@@ -86,6 +86,15 @@ export interface PredictionSignal {
   confidence: number;
   support_level: number;
   resistance_level: number;
+  stop_loss?: number;
+  target_1?: number;
+  target_2?: number;
+  risk_reward_ratio?: string;
+  nifty_confluence?: string;
+  pcr_signal?: string;
+  detected_pattern?: string;
+  atr?: number;
+  volatility_annualized?: number;
 }
 
 export interface ModelMetrics {

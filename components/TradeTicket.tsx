@@ -27,33 +27,39 @@ export function TradeTicket({ symbol, currentPrice, signal, pred15m, predCustom 
   const isBearish = signal.direction.includes("BEARISH");
   const isHighProbability = signal.confidence >= 85;
 
-  // Compute institutional risk & reward targets
-  const atrEstimate = Math.max(currentPrice * 0.015, Math.abs(signal.resistance_level - signal.support_level) / 2);
+  // Compute institutional risk & reward targets using ATR & Quant Engine
+  const atrEstimate = signal.atr ?? Math.max(currentPrice * 0.015, Math.abs(signal.resistance_level - signal.support_level) / 2);
 
   const entryLow = round(isBullish ? currentPrice * 0.998 : currentPrice * 1.002);
   const entryHigh = round(isBullish ? currentPrice * 1.002 : currentPrice * 0.998);
 
   const stopLoss = round(
-    isBullish
-      ? Math.min(signal.support_level, currentPrice - atrEstimate)
-      : Math.max(signal.resistance_level, currentPrice + atrEstimate)
+    signal.stop_loss ?? (
+      isBullish
+        ? Math.min(signal.support_level, currentPrice - atrEstimate)
+        : Math.max(signal.resistance_level, currentPrice + atrEstimate)
+    )
   );
 
   const target1 = round(
-    isBullish
-      ? Math.max(predCustom.predicted_price, currentPrice + (1.5 * atrEstimate))
-      : Math.min(predCustom.predicted_price, currentPrice - (1.5 * atrEstimate))
+    signal.target_1 ?? (
+      isBullish
+        ? Math.max(predCustom.predicted_price, currentPrice + (1.5 * atrEstimate))
+        : Math.min(predCustom.predicted_price, currentPrice - (1.5 * atrEstimate))
+    )
   );
 
   const target2 = round(
-    isBullish
-      ? currentPrice + (2.5 * atrEstimate)
-      : currentPrice - (2.5 * atrEstimate)
+    signal.target_2 ?? (
+      isBullish
+        ? currentPrice + (2.5 * atrEstimate)
+        : currentPrice - (2.5 * atrEstimate)
+    )
   );
 
   const riskPerShare = Math.max(0.1, Math.abs(currentPrice - stopLoss));
   const rewardPerShare = Math.max(0.1, Math.abs(target1 - currentPrice));
-  const riskRewardRatio = (rewardPerShare / riskPerShare).toFixed(1);
+  const riskRewardRatio = signal.risk_reward_ratio ? signal.risk_reward_ratio.replace("1:", "") : (rewardPerShare / riskPerShare).toFixed(1);
 
   // Position Sizing Calculation
   const maxRiskCapital = capital * 0.02; // 2% portfolio risk rule
@@ -141,8 +147,16 @@ export function TradeTicket({ symbol, currentPrice, signal, pred15m, predCustom 
                 {isHighProbability ? "🔥 High Probability (>85%)" : "🟡 Consolidation / Rangebound"}
               </Badge>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Strict 1:{riskRewardRatio} Risk-to-Reward Execution Envelope
+            <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span>Strict 1:{riskRewardRatio} R:R Envelope</span>
+              <span>•</span>
+              <span>ATR: ₹{atrEstimate}</span>
+              {signal.detected_pattern && (
+                <>
+                  <span>•</span>
+                  <span className="text-foreground font-medium">{signal.detected_pattern}</span>
+                </>
+              )}
             </p>
           </div>
         </div>

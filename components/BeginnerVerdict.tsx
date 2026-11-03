@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, AlertTriangle, XCircle, ArrowUpRight, ArrowDownRight, PauseCircle } from "lucide-react";
+import { CheckCircle2, XCircle, PauseCircle, Activity, Compass, Flame } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { formatINR } from "@/lib/utils";
 import type { PredictionSignal, PricePoint } from "@/lib/types";
@@ -96,7 +96,7 @@ export function BeginnerVerdict({ symbol, currentPrice, signal, pred15m }: Begin
                 ✅ Buyers fully control mein hain.
               </p>
               <p className="text-muted-foreground">
-                Stop loss: <b>{formatINR(signal.support_level)}</b> lagakar entry le sakte hain.
+                Stop loss: <b>{formatINR(signal.stop_loss ?? signal.support_level)}</b> lagakar Target <b>{formatINR(signal.target_1 ?? signal.resistance_level)}</b> plan karein.
               </p>
             </div>
           )}
@@ -107,7 +107,7 @@ export function BeginnerVerdict({ symbol, currentPrice, signal, pred15m }: Begin
                 ❌ Sellers heavy hain, price gir sakti hai.
               </p>
               <p className="text-muted-foreground">
-                Naya paisa invest mat karein ya exit/short karein.
+                Naya paisa invest mat karein ya exit/short karein (Stop Loss: <b>{formatINR(signal.stop_loss ?? signal.resistance_level)}</b>).
               </p>
             </div>
           )}
@@ -123,6 +123,46 @@ export function BeginnerVerdict({ symbol, currentPrice, signal, pred15m }: Begin
             </div>
           )}
         </div>
+      </div>
+
+      {/* Institutional Confluence Pill Strip */}
+      <div className="mt-3 pt-3 border-t border-border/40 flex flex-wrap items-center gap-2 text-xs">
+        {signal.detected_pattern && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>🕯️ Pattern:</span>
+            <span className="text-foreground font-semibold">{signal.detected_pattern}</span>
+          </div>
+        )}
+
+        {signal.nifty_confluence && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>🌐 NIFTY Trend:</span>
+            <span className={signal.nifty_confluence === 'ALIGNED' ? 'text-emerald-400 font-semibold' : signal.nifty_confluence === 'DIVERGENT' ? 'text-amber-400 font-semibold' : 'text-foreground font-semibold'}>
+              {signal.nifty_confluence === 'ALIGNED' ? '✅ Bullish Confluence' : signal.nifty_confluence === 'DIVERGENT' ? '⚠️ Divergent (Headwind)' : 'Neutral Market'}
+            </span>
+          </div>
+        )}
+
+        {signal.pcr_signal && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>📊 Options Flow:</span>
+            <span className="text-foreground font-semibold">{signal.pcr_signal}</span>
+          </div>
+        )}
+
+        {signal.atr && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>🎯 ATR Volatility:</span>
+            <span className="text-foreground font-semibold">₹{signal.atr}</span>
+          </div>
+        )}
+
+        {signal.risk_reward_ratio && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 border border-primary/30 text-primary font-bold">
+            <span>⚖️ R:R Ratio:</span>
+            <span>{signal.risk_reward_ratio}</span>
+          </div>
+        )}
       </div>
     </div>
   );
