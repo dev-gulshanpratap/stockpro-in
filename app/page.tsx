@@ -84,19 +84,8 @@ export default function Home() {
   const [backtest, setBacktest] = useState<BacktestResult | null>(null);
   const [backtestLoading, setBacktestLoading] = useState(false);
 
-  // Fetch core data (summary, history, indicators)
-  const { summary, history, indicators, loading: dataLoading } = useStockData(ticker, period, interval);
-
-  // Background Auto-Refresh Engine (8s poll)
-  useEffect(() => {
-    if (!autoRefresh) return;
-
-    const timer = window.setInterval(() => {
-      api.getSummary(ticker).catch(() => {});
-    }, 8000);
-
-    return () => window.clearInterval(timer);
-  }, [autoRefresh, ticker]);
+  // Fetch core data (summary, history, indicators) with real-time 3s auto-refresh
+  const { summary, history, indicators, loading: dataLoading } = useStockData(ticker, period, interval, autoRefresh);
 
   // Reset secondary panels when ticker changes
   useEffect(() => {
@@ -192,7 +181,7 @@ export default function Home() {
               {autoRefresh && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>}
               <span className={`relative inline-flex rounded-full h-2 w-2 ${autoRefresh ? "bg-emerald-500" : "bg-muted-foreground"}`}></span>
             </span>
-            <span>{autoRefresh ? "LIVE 8s" : "PAUSED"}</span>
+            <span>{autoRefresh ? "⚡ UPSTOX LIVE 3s" : "PAUSED"}</span>
           </button>
 
           {summary && (

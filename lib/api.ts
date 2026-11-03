@@ -74,13 +74,13 @@ async function fetchAPI<T>(url: string, opts?: FetchOptions): Promise<T> {
 export const api = {
   // Ultra-fast single-call bundle endpoint (Summary + History + Indicators)
   getStockBundle: (ticker: string, period = '1y', interval = '1d') =>
-    fetchAPI<StockBundleResponse>(`/api/stocks/${encodeURIComponent(ticker)}/bundle?period=${period}&interval=${interval}`, { ttlMs: 45000 }),
+    fetchAPI<StockBundleResponse>(`/api/stocks/${encodeURIComponent(ticker)}/bundle?period=${period}&interval=${interval}`, { ttlMs: 15000 }),
 
   searchStocks: (q: string) => 
     fetchAPI<SearchResult[]>(`/api/stocks/search?q=${encodeURIComponent(q)}`, { ttlMs: 300000 }),
 
   getSummary: (ticker: string) => 
-    fetchAPI<StockSummary>(`/api/stocks/${encodeURIComponent(ticker)}/summary`, { ttlMs: 45000 }),
+    fetchAPI<StockSummary>(`/api/stocks/${encodeURIComponent(ticker)}/summary`, { ttlMs: 1500 }),
 
   getHistory: (ticker: string, period = '1y', interval = '1d') => 
     fetchAPI<HistoryResponse>(`/api/stocks/${encodeURIComponent(ticker)}/history?period=${period}&interval=${interval}`, { ttlMs: 60000 }),
@@ -89,7 +89,7 @@ export const api = {
     fetchAPI<IndicatorResponse>(`/api/stocks/${encodeURIComponent(ticker)}/indicators?period=${period}&interval=${interval}`, { ttlMs: 60000 }),
 
   getIndices: () =>
-    fetchAPI<any[]>(`/api/indices`, { ttlMs: 60000 }),
+    fetchAPI<any[]>(`/api/indices`, { ttlMs: 2000 }),
 
   getPrediction: (ticker: string, horizonMinutes = 120) => 
     fetchAPI<PredictionResponse>(`/api/predictions/${encodeURIComponent(ticker)}?horizon_minutes=${horizonMinutes}`, { method: 'POST', ttlMs: 120000 }),

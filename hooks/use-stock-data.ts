@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
 import type { StockSummary, HistoryResponse, IndicatorResponse } from '@/lib/types';
 
-export function useStockData(ticker: string, period: string, interval: string) {
+export function useStockData(ticker: string, period: string, interval: string, autoRefresh = false) {
   const [summary, setSummary] = useState<StockSummary | null>(null);
   const [history, setHistory] = useState<HistoryResponse | null>(null);
   const [indicators, setIndicators] = useState<IndicatorResponse | null>(null);
@@ -61,5 +61,37 @@ export function useStockData(ticker: string, period: string, interval: string) {
     };
   }, [ticker, period, interval]);
 
-  return { summary, history, indicators, loading, error };
+  // Real-time sub-second polling for live stock price when autoRefresh is active
+  useEffect(() => {
+    if (!autoRefresh) return;
+    let mounted = true;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const freshSummary = await api.getSummary(ticker);
+        if (mounted && freshSummary) {
+          setSummary(prev => {
+            if (!prev) return freshSummary;
+            if (
+              prev.current_price !== freshSummary.current_price ||
+              prev.day_change !== freshSummary.day_change ||
+              prev.volume !== freshSummary.volume
+            ) {
+              return freshSummary;
+            }
+            return prev;
+          });
+        }
+      } catch (e) {
+        // Silently ignore background polling errors
+      }
+    }, 3000);
+
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, [ticker, autoRefresh]);
+
+  return { summary, history, indicators, loading, error, setSummary };
 }

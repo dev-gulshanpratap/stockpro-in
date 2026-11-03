@@ -23,6 +23,7 @@ export interface StockSummary {
   day_high: number;
   day_low: number;
   market_status: string;  // "open" | "closed" | "pre-market"
+  feed_source?: string;
 }
 
 export interface OHLCVBar {
