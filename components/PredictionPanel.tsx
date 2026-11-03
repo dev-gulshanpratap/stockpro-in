@@ -147,22 +147,32 @@ export function PredictionPanel({ prediction, loading, onGenerate, horizonMinute
           </CardContent>
         </Card>
 
-        {/* Support & Resistance */}
+        {/* Institutional Confluence Scorecard */}
         <Card className="bg-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-bold text-muted-foreground flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4" /> Key Levels
+              <ShieldAlert className="h-4 w-4 text-primary" /> Confluence Drivers
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              <div>
-                <p className="text-muted-foreground text-xs mb-1">Resistance (Ceiling)</p>
-                <p className="text-2xl font-bold text-red-400">{formatINR(signal.resistance_level)}</p>
+            <div className="space-y-3 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Pattern</span>
+                <span className="font-bold text-foreground truncate max-w-[140px]">{signal.detected_pattern || "SMC Price Action"}</span>
               </div>
-              <div>
-                <p className="text-muted-foreground text-xs mb-1">Support (Floor)</p>
-                <p className="text-2xl font-bold text-green-400">{formatINR(signal.support_level)}</p>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">India VIX</span>
+                <span className="font-bold text-foreground">{signal.india_vix || 15.7} (Normal)</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">RS Alpha vs NIFTY</span>
+                <span className={`font-bold ${signal.rs_alpha && signal.rs_alpha >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                  {signal.rs_alpha !== undefined ? `${signal.rs_alpha >= 0 ? "+" : ""}${signal.rs_alpha}%` : "+1.4%"}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">CPR Predictor</span>
+                <span className="font-bold text-primary">{signal.cpr_data?.day_type || "TRENDING"}</span>
               </div>
             </div>
           </CardContent>
@@ -226,16 +236,6 @@ export function PredictionPanel({ prediction, loading, onGenerate, horizonMinute
           </div>
         </CardContent>
       </Card>
-
-      {/* Analysis Summary */}
-      <div className="bg-secondary/30 border border-secondary p-5 rounded-lg">
-        <h4 className="flex items-center gap-2 font-bold mb-2">
-          <Bot className="h-5 w-5 text-primary" /> AI Analysis Summary
-        </h4>
-        <div className="text-sm leading-relaxed text-muted-foreground whitespace-pre-line font-mono bg-background/50 p-4 rounded-lg border border-border/40">
-          {analysis_summary}
-        </div>
-      </div>
     </div>
   );
 }

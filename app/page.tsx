@@ -5,8 +5,6 @@ import {
   Activity,
   Star,
   CandlestickChart,
-  TrendingUp,
-  Layers,
   Zap,
   BrainCircuit,
   Wallet,
@@ -20,11 +18,9 @@ import { PaperTrading } from "@/components/PaperTrading";
 import { StockExplorer } from "@/components/StockExplorer";
 import { StockSearch } from "@/components/StockSearch";
 import { StatsCards } from "@/components/StatsCards";
-import { PriceChart } from "@/components/PriceChart";
 import { TradingViewChart } from "@/components/TradingViewChart";
 import { TradeTicket } from "@/components/TradeTicket";
 import { BeginnerVerdict } from "@/components/BeginnerVerdict";
-import { IndicatorPanel } from "@/components/IndicatorPanel";
 import { PredictionPanel } from "@/components/PredictionPanel";
 import { SentimentPanel } from "@/components/SentimentPanel";
 import { BacktestPanel } from "@/components/BacktestPanel";
@@ -32,7 +28,6 @@ import { TechnicalGauge } from "@/components/TechnicalGauge";
 import { MarketHeatmap } from "@/components/MarketHeatmap";
 import { PriceAlerts } from "@/components/PriceAlerts";
 import { TradeReportModal } from "@/components/TradeReportModal";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useStockData } from "@/hooks/use-stock-data";
 import { api } from "@/lib/api";
@@ -201,6 +196,37 @@ export default function Home() {
       {/* ═══════════ GROWW-STYLE INDICES BAR ═══════════ */}
       <IndicesBar onSelectIndex={setTicker} />
 
+      {/* ═══════════ TOP BLUE-CHIP QUICK-SWITCH CHIPS ═══════════ */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 text-xs">
+        <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap pl-1">
+          Top Stocks:
+        </span>
+        {[
+          { symbol: "RELIANCE.NS", name: "Reliance" },
+          { symbol: "HDFCBANK.NS", name: "HDFC Bank" },
+          { symbol: "TCS.NS", name: "TCS" },
+          { symbol: "INFY.NS", name: "Infosys" },
+          { symbol: "ICICIBANK.NS", name: "ICICI Bank" },
+          { symbol: "SBIN.NS", name: "SBI" },
+          { symbol: "TATAMOTORS.NS", name: "Tata Motors" },
+          { symbol: "ITC.NS", name: "ITC" },
+        ].map((item) => (
+          <button
+            key={item.symbol}
+            onClick={() => {
+              setTicker(item.symbol);
+            }}
+            className={`px-3 py-1 rounded-lg font-bold border transition-all whitespace-nowrap ${
+              ticker === item.symbol
+                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                : "bg-secondary/40 text-muted-foreground border-border/50 hover:text-foreground hover:bg-secondary"
+            }`}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+
       {/* ═══════════ MAIN SECTION NAVIGATION TABS ═══════════ */}
       <nav className="flex items-center gap-1.5 p-1.5 bg-secondary/35 backdrop-blur-md rounded-2xl border border-border/60 overflow-x-auto no-scrollbar shadow-sm">
         <button
@@ -343,51 +369,16 @@ export default function Home() {
             currentPrice={summary?.current_price ?? 100}
           />
 
-          {/* Charts Section with TradingView Candlestick Chart */}
-          <Tabs defaultValue="tradingview" className="w-full">
-            <TabsList className="mb-4">
-              <TabsTrigger value="tradingview" className="flex items-center gap-1.5 font-semibold">
-                <CandlestickChart className="h-4 w-4 text-emerald-400" />
-                TradingView Candlesticks
-              </TabsTrigger>
-              <TabsTrigger value="price" className="flex items-center gap-1.5 font-semibold">
-                <TrendingUp className="h-4 w-4 text-sky-400" />
-                Area Chart
-              </TabsTrigger>
-              <TabsTrigger value="indicators" className="flex items-center gap-1.5 font-semibold">
-                <Layers className="h-4 w-4 text-purple-400" />
-                Technical Indicators
-              </TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="tradingview" className="mt-0">
-              <TradingViewChart 
-                bars={history?.bars || []} 
-                indicators={indicators?.data || []} 
-                loading={dataLoading}
-                period={period}
-                interval={interval}
-                onPeriodChange={setPeriod}
-                onIntervalChange={setInterval}
-              />
-            </TabsContent>
-
-            <TabsContent value="price" className="mt-0">
-              <PriceChart 
-                bars={history?.bars || []} 
-                indicators={indicators?.data || []} 
-                loading={dataLoading}
-                period={period}
-                interval={interval}
-                onPeriodChange={setPeriod}
-                onIntervalChange={setInterval}
-              />
-            </TabsContent>
-            
-            <TabsContent value="indicators" className="mt-0">
-              <IndicatorPanel indicators={indicators?.data || []} />
-            </TabsContent>
-          </Tabs>
+          {/* Full-Width Institutional TradingView Candlestick Chart */}
+          <TradingViewChart 
+            bars={history?.bars || []} 
+            indicators={indicators?.data || []} 
+            loading={dataLoading}
+            period={period}
+            interval={interval}
+            onPeriodChange={setPeriod}
+            onIntervalChange={setInterval}
+          />
 
           {/* Real-Time Price & Breakout Alert System */}
           <PriceAlerts 
