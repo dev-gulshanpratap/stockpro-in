@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "./ui/
 import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
 import { formatINR, formatPercent } from "@/lib/utils";
-import { ShieldAlert, Target, TrendingUp, TrendingDown, DollarSign, Calculator, Share2, Check, Play } from "lucide-react";
+import { ShieldAlert, Target, TrendingUp, TrendingDown, DollarSign, Calculator, Share2, Check, Play, MessageCircle, Send } from "lucide-react";
 import type { PredictionSignal, PricePoint } from "@/lib/types";
 
 interface TradeTicketProps {
@@ -113,19 +113,33 @@ export function TradeTicket({ symbol, currentPrice, signal, pred15m, predCustom 
     }
   };
 
-  const handleShare = () => {
-    const text = `📊 *StockProphet Setup: ${symbol}*\n` +
-      `🎯 Signal: ${signal.direction} (${signal.confidence}% Win Probability)\n` +
+  const getShareText = () => {
+    return `📊 *StockProphet Pro Trade Setup: ${symbol}*\n` +
+      `🎯 Signal: *${signal.direction}* (${signal.confidence}% Win Probability)\n` +
       `⚡ Entry Zone: ₹${entryLow} - ₹${entryHigh}\n` +
       `🛑 Stop Loss: ₹${stopLoss}\n` +
-      `🚀 Target 1: ₹${target1}\n` +
-      `🚀 Target 2: ₹${target2}\n` +
-      `⚖️ R:R: 1 : ${riskRewardRatio}\n` +
-      `https://stockpro-in.vercel.app`;
+      `🚀 Target 1: ₹${target1} (1:1.5 R:R)\n` +
+      `🚀 Target 2: ₹${target2} (1:2.5 R:R)\n` +
+      `⚖️ Risk-Reward: 1:${riskRewardRatio} (True ATR: ₹${atrEstimate})\n` +
+      (signal.detected_pattern ? `🕯️ Pattern: ${signal.detected_pattern}\n` : '') +
+      `🌐 Track Live: https://stockpro-in.vercel.app`;
+  };
 
+  const handleShare = () => {
+    const text = getShareText();
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const handleWhatsAppShare = () => {
+    const text = getShareText();
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  const handleTelegramShare = () => {
+    const text = getShareText();
+    window.open(`https://t.me/share/url?url=${encodeURIComponent('https://stockpro-in.vercel.app')}&text=${encodeURIComponent(text)}`, '_blank');
   };
 
   return (
@@ -180,9 +194,30 @@ export function TradeTicket({ symbol, currentPrice, signal, pred15m, predCustom 
             type="button"
             onClick={handleShare}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary/80 hover:bg-secondary text-foreground text-xs font-semibold border border-border/60 transition-colors"
+            title="Copy text to clipboard"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5 text-primary" />}
-            <span>{copied ? "Copied Setup!" : "Share Setup"}</span>
+            <span>{copied ? "Copied!" : "Copy"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleWhatsAppShare}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-sm"
+            title="Share directly to WhatsApp"
+          >
+            <MessageCircle className="h-3.5 w-3.5 fill-current" />
+            <span>WhatsApp</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTelegramShare}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600/90 hover:bg-sky-600 text-white text-xs font-bold transition-all shadow-sm"
+            title="Share directly to Telegram"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Telegram</span>
           </button>
         </div>
       </div>

@@ -28,6 +28,10 @@ import { IndicatorPanel } from "@/components/IndicatorPanel";
 import { PredictionPanel } from "@/components/PredictionPanel";
 import { SentimentPanel } from "@/components/SentimentPanel";
 import { BacktestPanel } from "@/components/BacktestPanel";
+import { TechnicalGauge } from "@/components/TechnicalGauge";
+import { MarketHeatmap } from "@/components/MarketHeatmap";
+import { PriceAlerts } from "@/components/PriceAlerts";
+import { TradeReportModal } from "@/components/TradeReportModal";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { useStockData } from "@/hooks/use-stock-data";
@@ -304,6 +308,8 @@ export default function Home() {
               <span>{isCurrentInWatchlist ? "In Watchlist" : "Add to Watchlist"}</span>
             </button>
 
+            <TradeReportModal summary={summary} prediction={prediction} />
+
             {mainSection !== "forecast" && (
               <button
                 type="button"
@@ -323,6 +329,19 @@ export default function Home() {
         <section className="space-y-6">
           {/* Main Key Stats Grid */}
           <StatsCards summary={summary} loading={dataLoading} />
+
+          {/* Multi-Timeframe Technical Speedometer Gauge & Matrix */}
+          <TechnicalGauge 
+            symbol={summary?.symbol || ticker}
+            confidence={prediction?.signal?.confidence ?? (summary?.day_change_pct ? (summary.day_change_pct > 0 ? 82 : 45) : 55)}
+            direction={prediction?.signal?.direction ?? (summary?.day_change_pct ? (summary.day_change_pct > 0 ? "BULLISH" : "BEARISH") : "NEUTRAL")}
+            rsi={indicators?.data?.slice(-1)[0]?.rsi ?? 55}
+            macd={indicators?.data?.slice(-1)[0]?.macd ?? 1.2}
+            macdSignal={indicators?.data?.slice(-1)[0]?.macd_signal ?? 0.8}
+            ema9={indicators?.data?.slice(-1)[0]?.ema_9 ?? summary?.current_price ?? 100}
+            ema21={indicators?.data?.slice(-1)[0]?.ema_21 ?? summary?.current_price ?? 98}
+            currentPrice={summary?.current_price ?? 100}
+          />
 
           {/* Charts Section with TradingView Candlestick Chart */}
           <Tabs defaultValue="tradingview" className="w-full">
@@ -369,6 +388,12 @@ export default function Home() {
               <IndicatorPanel indicators={indicators?.data || []} />
             </TabsContent>
           </Tabs>
+
+          {/* Real-Time Price & Breakout Alert System */}
+          <PriceAlerts 
+            symbol={summary?.symbol || ticker} 
+            currentPrice={summary?.current_price || 0} 
+          />
 
           {/* Quick Beginner Summary Banner inside Terminal */}
           {prediction && (
@@ -459,6 +484,9 @@ export default function Home() {
       {/* ═══════════ SECTION 3: MARKET RADAR & SCREENERS ═══════════ */}
       {mainSection === "radar" && (
         <section className="space-y-6">
+          {/* Institutional Market Heatmap Treemap */}
+          <MarketHeatmap onSelectStock={handleSelectStockAndGoToTerminal} />
+
           {/* Real-Time Market Screeners (Top Gainers, Losers, 52W High Breakouts) */}
           <MarketScreener onSelectStock={handleSelectStockAndGoToTerminal} />
 
