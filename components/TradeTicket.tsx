@@ -121,6 +121,7 @@ export function TradeTicket({ symbol, currentPrice, signal, pred15m, predCustom 
       `🚀 Target 1: ₹${target1} (1:1.5 R:R)\n` +
       `🚀 Target 2: ₹${target2} (1:2.5 R:R)\n` +
       `⚖️ Risk-Reward: 1:${riskRewardRatio} (True ATR: ₹${atrEstimate})\n` +
+      (signal.cpr_data ? `📐 CPR: ${signal.cpr_data.day_type} | VIX: ${signal.india_vix || 15}\n` : '') +
       (signal.detected_pattern ? `🕯️ Pattern: ${signal.detected_pattern}\n` : '') +
       `🌐 Track Live: https://stockpro-in.vercel.app`;
   };

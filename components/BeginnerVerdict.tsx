@@ -150,9 +150,32 @@ export function BeginnerVerdict({ symbol, currentPrice, signal, pred15m }: Begin
           </div>
         )}
 
+        {signal.india_vix && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>⚡ VIX:</span>
+            <span className="text-foreground font-semibold">{signal.india_vix}</span>
+          </div>
+        )}
+
+        {signal.rs_alpha !== undefined && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>🚀 RS Alpha:</span>
+            <span className={signal.rs_alpha >= 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
+              {signal.rs_alpha >= 0 ? "+" : ""}{signal.rs_alpha}%
+            </span>
+          </div>
+        )}
+
+        {signal.cpr_data && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
+            <span>📐 CPR:</span>
+            <span className="text-foreground font-semibold">{signal.cpr_data.day_type}</span>
+          </div>
+        )}
+
         {signal.atr && (
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/80 border border-border/60 text-muted-foreground font-medium">
-            <span>🎯 ATR Volatility:</span>
+            <span>🎯 ATR:</span>
             <span className="text-foreground font-semibold">₹{signal.atr}</span>
           </div>
         )}

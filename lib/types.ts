@@ -96,6 +96,12 @@ export interface PredictionSignal {
   detected_pattern?: string;
   atr?: number;
   volatility_annualized?: number;
+  india_vix?: number;
+  vix_regime?: string;
+  rs_alpha?: number;
+  rs_rating?: string;
+  cpr_data?: { pivot: number; tc: number; bc: number; width_pct: number; day_type: string };
+  session_phase?: string;
 }
 
 export interface ModelMetrics {

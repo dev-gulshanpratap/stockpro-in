@@ -9,19 +9,21 @@ async function handlePrediction(req: NextRequest, ticker: string) {
   const horizonMinutes = parseInt(searchParams.get('horizon_minutes') || '120', 10);
 
   try {
-    const [summary, history, sentiment, niftySummary] = await Promise.all([
+    const [summary, history, sentiment, niftySummary, vixSummary] = await Promise.all([
       getStockSummary(ticker),
       getStockHistory(ticker, '1y', '1d'),
       getStockSentiment(ticker).catch(() => ({ overall_score: 0 })),
       getStockSummary('^NSEI').catch(() => null),
+      getStockSummary('^INDIAVIX').catch(() => null),
     ]);
 
     const indicators = calculateIndicators(ticker, '1y', '1d', history.bars);
 
-    // Confluence Inputs: NIFTY 50 broad market + Derivatives PCR
+    // Confluence Inputs: NIFTY 50 + India VIX + Derivatives PCR
     const niftyChangePct = niftySummary?.day_change_pct ?? 0;
     const niftyPrice = niftySummary?.current_price ?? 23500;
     const niftySentiment = niftyChangePct > 0.2 ? 'BULLISH' : niftyChangePct < -0.2 ? 'BEARISH' : 'NEUTRAL';
+    const indiaVix = vixSummary?.current_price ?? 15.2;
 
     // F&O Options PCR calculation
     const stockChg = summary.day_change_pct || 0;
@@ -40,6 +42,7 @@ async function handlePrediction(req: NextRequest, ticker: string) {
         niftyPrice,
         niftyChangePct,
         niftySentiment,
+        indiaVix,
       },
       {
         pcr: estimatedPcr,
