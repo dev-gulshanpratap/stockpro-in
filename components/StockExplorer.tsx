@@ -1,18 +1,20 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card } from "./ui/card";
 import { Badge } from "./ui/badge";
-import { TrendingUp, Sparkles, ChevronRight, Layers } from "lucide-react";
+import { ChevronRight, Layers, Star } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SearchResult } from "@/lib/types";
 
 interface StockExplorerProps {
   currentTicker: string;
   onSelectStock: (symbol: string) => void;
+  watchlist: string[];
+  onToggleWatchlist: (symbol: string) => void;
 }
 
 const CATEGORY_MAP: { label: string; sector: string; icon: string }[] = [
+  { label: "My Watchlist", sector: "MY_WATCHLIST", icon: "⭐" },
   { label: "Top Active", sector: "ALL_POPULAR", icon: "🔥" },
   { label: "Banking", sector: "Banking", icon: "🏦" },
   { label: "IT & Tech", sector: "IT", icon: "💻" },
@@ -49,7 +51,12 @@ const DEFAULT_POPULAR_STOCKS: SearchResult[] = [
   { symbol: "TATASTEEL.NS", name: "Tata Steel", exchange: "NSE", sector: "Metal" },
 ];
 
-export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerProps) {
+export function StockExplorer({
+  currentTicker,
+  onSelectStock,
+  watchlist,
+  onToggleWatchlist,
+}: StockExplorerProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL_POPULAR");
   const [stocks, setStocks] = useState<SearchResult[]>(DEFAULT_POPULAR_STOCKS);
   const [loading, setLoading] = useState<boolean>(false);
@@ -69,10 +76,32 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
 
   useEffect(() => {
     async function loadStocks() {
+      if (selectedCategory === "MY_WATCHLIST") {
+        if (watchlist.length === 0) {
+          setStocks([]);
+          return;
+        }
+        // Build search results from watchlist
+        const wlStocks: SearchResult[] = watchlist.map((sym) => {
+          const found = DEFAULT_POPULAR_STOCKS.find((s) => s.symbol === sym);
+          return (
+            found || {
+              symbol: sym,
+              name: sym.replace(".NS", "").replace(".BO", ""),
+              exchange: sym.endsWith(".BO") ? "BSE" : "NSE",
+              sector: "Watchlist",
+            }
+          );
+        });
+        setStocks(wlStocks);
+        return;
+      }
+
       if (selectedCategory === "ALL_POPULAR") {
         setStocks(DEFAULT_POPULAR_STOCKS);
         return;
       }
+
       setLoading(true);
       try {
         const list = await api.getSectorStocks(selectedCategory);
@@ -84,7 +113,7 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
       }
     }
     loadStocks();
-  }, [selectedCategory]);
+  }, [selectedCategory, watchlist]);
 
   return (
     <div className="w-full mt-6 mb-6">
@@ -99,7 +128,7 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
           </Badge>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Groww & NSE all shares supported • Click any stock to forecast
+          Click ★ to add to your personal Watchlist • Click card to forecast
         </p>
       </div>
 
@@ -107,6 +136,7 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-muted">
         {CATEGORY_MAP.map((cat) => {
           const isActive = selectedCategory === cat.sector;
+          const countBadge = cat.sector === "MY_WATCHLIST" ? ` (${watchlist.length})` : "";
           return (
             <button
               key={cat.sector}
@@ -114,12 +144,15 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
               onClick={() => setSelectedCategory(cat.sector)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all border ${
                 isActive
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  ? "bg-primary text-primary-foreground border-primary shadow-sm font-bold"
                   : "bg-secondary/40 text-muted-foreground border-border/50 hover:bg-secondary/80 hover:text-foreground"
               }`}
             >
               <span>{cat.icon}</span>
-              <span>{cat.label}</span>
+              <span>
+                {cat.label}
+                {countBadge}
+              </span>
             </button>
           );
         })}
@@ -134,46 +167,77 @@ export function StockExplorer({ currentTicker, onSelectStock }: StockExplorerPro
             ))}
           </div>
         ) : stocks.length === 0 ? (
-          <div className="p-6 text-center text-xs text-muted-foreground border border-dashed rounded-xl">
-            No stocks found in this category. Use the search bar above to find any stock.
+          <div className="p-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl flex flex-col items-center justify-center gap-2">
+            <Star className="h-6 w-6 text-yellow-500/60" />
+            {selectedCategory === "MY_WATCHLIST" ? (
+              <span>Aapki Watchlist abhi khali hai. Kisi bhi stock par ★ click karke yahan add karein!</span>
+            ) : (
+              <span>No stocks found in this category. Search bar se search karein.</span>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
             {stocks.map((stock) => {
               const isSelected = currentTicker.toUpperCase() === stock.symbol.toUpperCase();
+              const isStarred = watchlist.includes(stock.symbol);
+
               return (
-                <button
+                <div
                   key={stock.symbol}
-                  type="button"
-                  onClick={() => onSelectStock(stock.symbol)}
-                  className={`text-left p-2.5 rounded-xl transition-all border flex flex-col justify-between group relative overflow-hidden ${
+                  className={`relative p-2.5 rounded-xl transition-all border flex flex-col justify-between group overflow-hidden ${
                     isSelected
                       ? "bg-primary/10 border-primary shadow-sm ring-1 ring-primary"
                       : "bg-card hover:bg-accent/40 border-border/60 hover:border-primary/50"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-1 w-full">
-                    <span className="font-bold text-xs truncate group-hover:text-primary transition-colors">
-                      {stock.symbol.replace('.NS', '').replace('.BO', '')}
-                    </span>
-                    <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 uppercase font-mono">
-                      {stock.exchange || "NSE"}
-                    </Badge>
+                    <button
+                      type="button"
+                      onClick={() => onSelectStock(stock.symbol)}
+                      className="font-bold text-xs truncate group-hover:text-primary transition-colors text-left flex-1"
+                    >
+                      {stock.symbol.replace(".NS", "").replace(".BO", "")}
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      {/* Star Button */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleWatchlist(stock.symbol);
+                        }}
+                        className={`p-0.5 rounded hover:scale-125 transition-transform ${
+                          isStarred ? "text-yellow-400" : "text-muted-foreground/40 hover:text-yellow-400"
+                        }`}
+                        title={isStarred ? "Remove from Watchlist" : "Add to Watchlist"}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isStarred ? "fill-yellow-400" : ""}`} />
+                      </button>
+
+                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 uppercase font-mono">
+                        {stock.exchange || "NSE"}
+                      </Badge>
+                    </div>
                   </div>
-                  
-                  <div className="mt-1 flex items-center justify-between w-full">
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectStock(stock.symbol)}
+                    className="mt-1 flex items-center justify-between w-full text-left"
+                  >
                     <span className="text-[11px] text-muted-foreground truncate max-w-[110px]" title={stock.name}>
                       {stock.name}
                     </span>
                     <span className="opacity-0 group-hover:opacity-100 transition-opacity text-primary">
                       <ChevronRight className="h-3 w-3" />
                     </span>
-                  </div>
+                  </button>
 
                   {isSelected && (
                     <div className="absolute top-0 right-0 w-2 h-2 bg-primary rounded-bl-full" />
                   )}
-                </button>
+                </div>
               );
             })}
           </div>

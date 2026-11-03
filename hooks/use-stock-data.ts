@@ -15,7 +15,23 @@ export function useStockData(ticker: string, period: string, interval: string) {
     async function loadData() {
       setLoading(true);
       setError(null);
+
       try {
+        // Fast-path: 1 single network call via /bundle endpoint
+        try {
+          const bundle = await api.getStockBundle(ticker, period, interval);
+          if (mounted) {
+            setSummary(bundle.summary);
+            setHistory(bundle.history);
+            setIndicators(bundle.indicators);
+            setLoading(false);
+            return;
+          }
+        } catch (bundleErr) {
+          console.warn('Bundle fetch failed, falling back to individual calls:', bundleErr);
+        }
+
+        // Fallback: Parallel individual endpoints
         const [sumRes, histRes, indRes] = await Promise.all([
           api.getSummary(ticker),
           api.getHistory(ticker, period, interval),

@@ -3,7 +3,7 @@
 import { BacktestResult } from "@/lib/types";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "./ui/card";
 import { Button } from "./ui/button";
-import { Loader2, History, TrendingUp, AlertTriangle } from "lucide-react";
+import { Loader2, History, TrendingUp, TrendingDown } from "lucide-react";
 import { formatPercent } from "@/lib/utils";
 
 interface BacktestPanelProps {
@@ -70,7 +70,7 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
           </div>
         ) : (
           <div className="bg-yellow-500/10 text-yellow-500 p-2 rounded text-xs flex items-center gap-2 border border-yellow-500/20">
-            <AlertTriangle className="h-4 w-4" /> Strategy underperformed Buy & Hold
+            <TrendingDown className="h-4 w-4" /> Strategy underperformed Buy & Hold
           </div>
         )}
 

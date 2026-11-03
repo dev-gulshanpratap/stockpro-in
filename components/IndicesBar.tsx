@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { formatINR, formatPercent } from '@/lib/utils';
 import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface IndexData {
   symbol: string;
@@ -13,15 +14,37 @@ interface IndexData {
 }
 
 export function IndicesBar({ onSelectIndex }: { onSelectIndex?: (symbol: string) => void }) {
-  const [indices, setIndices] = useState<IndexData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [indices, setIndices] = useState<IndexData[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = sessionStorage.getItem('stockprophet_indices');
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+    }
+    return [];
+  });
+  
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = sessionStorage.getItem('stockprophet_indices');
+        if (saved && JSON.parse(saved).length > 0) return false;
+      } catch (e) {}
+    }
+    return true;
+  });
+
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch('/api/indices')
-      .then(res => res.json())
+    api.getIndices()
       .then(data => {
-        setIndices(data);
+        if (Array.isArray(data) && data.length > 0) {
+          setIndices(data);
+          try {
+            sessionStorage.setItem('stockprophet_indices', JSON.stringify(data));
+          } catch (e) {}
+        }
         setLoading(false);
       })
       .catch(() => setLoading(false));

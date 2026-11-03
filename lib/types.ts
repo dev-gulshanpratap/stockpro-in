@@ -66,6 +66,12 @@ export interface IndicatorResponse {
   data: IndicatorData[];
 }
 
+export interface StockBundleResponse {
+  summary: StockSummary;
+  history: HistoryResponse;
+  indicators: IndicatorResponse;
+}
+
 export interface PricePoint {
   timestamp: string;
   predicted_price: number;
