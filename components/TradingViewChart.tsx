@@ -1,12 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo } from "react";
-import { createChart, ColorType, IChartApi, CandlestickData, HistogramData, LineData, UTCTimestamp, CandlestickSeries, HistogramSeries, AreaSeries, LineSeries } from "lightweight-charts";
+import {
+  createChart,
+  ColorType,
+  IChartApi,
+  CandlestickData,
+  HistogramData,
+  LineData,
+  UTCTimestamp,
+  CandlestickSeries,
+  HistogramSeries,
+  AreaSeries,
+  LineSeries,
+  LineStyle,
+  IPriceLine,
+} from "lightweight-charts";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import { formatINR, formatNumber } from "@/lib/utils";
-import { Maximize2, RefreshCw, BarChart2, Eye, TrendingUp } from "lucide-react";
+import { TrendingUp, Zap } from "lucide-react";
 import type { OHLCVBar, IndicatorData } from "@/lib/types";
 
 interface TradingViewChartProps {
@@ -17,6 +31,9 @@ interface TradingViewChartProps {
   interval: string;
   onPeriodChange: (p: string) => void;
   onIntervalChange: (i: string) => void;
+  currentPrice?: number;
+  dayChange?: number;
+  dayChangePct?: number;
 }
 
 const PERIODS = ["1d", "5d", "1mo", "3mo", "1y", "5y"];
@@ -30,10 +47,20 @@ export function TradingViewChart({
   interval,
   onPeriodChange,
   onIntervalChange,
+  currentPrice,
+  dayChange,
+  dayChangePct,
 }: TradingViewChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<any>(null);
+  const areaSeriesRef = useRef<any>(null);
+  const livePriceLineRef = useRef<IPriceLine | null>(null);
+  const lastBarRef = useRef<CandlestickData | null>(null);
+  const lastVolumeRef = useRef<number>(0);
+  const prevPriceRef = useRef<number | null>(null);
 
+  const [priceFlash, setPriceFlash] = useState<"up" | "down" | "none">("none");
   const [chartType, setChartType] = useState<"candles" | "area">("candles");
   const [activeOverlays, setActiveOverlays] = useState<string[]>(["EMA_9", "EMA_21"]);
   const [hoveredData, setHoveredData] = useState<{
@@ -88,20 +115,35 @@ export function TradingViewChart({
       });
     }
 
+    // Apply live currentPrice to the last candle if available
+    if (currentPrice && candles.length > 0) {
+      const last = candles[candles.length - 1];
+      last.close = currentPrice;
+      last.high = Math.max(last.high, currentPrice);
+      last.low = Math.min(last.low, currentPrice);
+      if (area.length > 0) {
+        area[area.length - 1].value = currentPrice;
+      }
+    }
+
     return { candles, volume, area };
-  }, [bars]);
+  }, [bars, currentPrice]);
 
   // Set initial latest bar for HUD
   useEffect(() => {
-    if (bars && bars.length > 0) {
-      const last = bars[bars.length - 1];
+    if (chartData.candles.length > 0) {
+      const last = chartData.candles[chartData.candles.length - 1];
+      const vol = chartData.volume[chartData.volume.length - 1]?.value || 0;
+      lastBarRef.current = { ...last };
+      lastVolumeRef.current = vol;
+
       setHoveredData({
         open: last.open,
         high: last.high,
         low: last.low,
-        close: last.close,
-        volume: last.volume,
-        date: new Date(last.date).toLocaleDateString("en-IN", {
+        close: currentPrice || last.close,
+        volume: vol,
+        date: new Date((last.time as number) * 1000).toLocaleDateString("en-IN", {
           month: "short",
           day: "numeric",
           hour: interval !== "1d" ? "2-digit" : undefined,
@@ -109,7 +151,94 @@ export function TradingViewChart({
         }),
       });
     }
-  }, [bars, interval]);
+  }, [chartData, interval, currentPrice]);
+
+  // Real-time flash effect when price ticks up or down
+  useEffect(() => {
+    if (!currentPrice || currentPrice <= 0) return;
+
+    if (prevPriceRef.current !== null && prevPriceRef.current !== currentPrice) {
+      const dir = currentPrice > prevPriceRef.current ? "up" : "down";
+      setPriceFlash(dir);
+      const timer = setTimeout(() => setPriceFlash("none"), 1200);
+      return () => clearTimeout(timer);
+    }
+    prevPriceRef.current = currentPrice;
+  }, [currentPrice]);
+
+  // Real-time tick update effect for candlestick, area, price line, and HUD without full chart re-render
+  useEffect(() => {
+    if (!currentPrice || currentPrice <= 0 || !lastBarRef.current) return;
+
+    const last = lastBarRef.current;
+    const updatedHigh = Math.max(last.high, currentPrice);
+    const updatedLow = Math.min(last.low, currentPrice);
+
+    const updatedCandle: CandlestickData = {
+      time: last.time,
+      open: last.open,
+      high: updatedHigh,
+      low: updatedLow,
+      close: currentPrice,
+    };
+    lastBarRef.current = updatedCandle;
+
+    // 1. Instantly update Candlestick Series
+    if (candleSeriesRef.current && chartType === "candles") {
+      try {
+        candleSeriesRef.current.update(updatedCandle);
+      } catch (err) {
+        console.warn("Candlestick live tick error:", err);
+      }
+    }
+
+    // 2. Instantly update Area Series
+    if (areaSeriesRef.current && chartType === "area") {
+      try {
+        areaSeriesRef.current.update({
+          time: last.time,
+          value: currentPrice,
+        });
+      } catch (err) {
+        console.warn("Area live tick error:", err);
+      }
+    }
+
+    // 3. Update or recreate high-contrast Live Price Line
+    const activeSeries = chartType === "candles" ? candleSeriesRef.current : areaSeriesRef.current;
+    if (activeSeries) {
+      if (livePriceLineRef.current) {
+        try {
+          activeSeries.removePriceLine(livePriceLineRef.current);
+        } catch (e) {}
+        livePriceLineRef.current = null;
+      }
+      try {
+        const isUp = dayChange !== undefined ? dayChange >= 0 : currentPrice >= last.open;
+        livePriceLineRef.current = activeSeries.createPriceLine({
+          price: currentPrice,
+          color: isUp ? "#22c55e" : "#ef4444",
+          lineWidth: 2,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: "⚡ LIVE",
+        });
+      } catch (e) {
+        console.warn("Price line error:", e);
+      }
+    }
+
+    // 4. Update HUD values
+    setHoveredData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        high: updatedHigh,
+        low: updatedLow,
+        close: currentPrice,
+      };
+    });
+  }, [currentPrice, chartType, dayChange]);
 
   // Create & mount chart
   useEffect(() => {
@@ -119,6 +248,9 @@ export function TradingViewChart({
     if (chartRef.current) {
       chartRef.current.remove();
       chartRef.current = null;
+      candleSeriesRef.current = null;
+      areaSeriesRef.current = null;
+      livePriceLineRef.current = null;
     }
 
     const container = chartContainerRef.current;
@@ -173,16 +305,48 @@ export function TradingViewChart({
         borderVisible: false,
         wickUpColor: "#22c55e",
         wickDownColor: "#ef4444",
+        priceLineVisible: true,
+        lastValueVisible: true,
       });
       candleSeries.setData(chartData.candles);
+      candleSeriesRef.current = candleSeries;
+      areaSeriesRef.current = null;
     } else {
       const areaSeries = chart.addSeries(AreaSeries, {
         topColor: "rgba(56, 189, 248, 0.35)",
         bottomColor: "rgba(56, 189, 248, 0.01)",
         lineColor: "#38bdf8",
         lineWidth: 2,
+        priceLineVisible: true,
+        lastValueVisible: true,
       });
       areaSeries.setData(chartData.area);
+      areaSeriesRef.current = areaSeries;
+      candleSeriesRef.current = null;
+    }
+
+    // Set initial last bar reference
+    if (chartData.candles.length > 0) {
+      lastBarRef.current = { ...chartData.candles[chartData.candles.length - 1] };
+      lastVolumeRef.current = chartData.volume[chartData.volume.length - 1]?.value || 0;
+    }
+
+    // Add Live LTP horizontal dotted price line
+    const activeSeries = chartType === "candles" ? candleSeriesRef.current : areaSeriesRef.current;
+    if (activeSeries && currentPrice) {
+      try {
+        const isUp = dayChange !== undefined ? dayChange >= 0 : true;
+        livePriceLineRef.current = activeSeries.createPriceLine({
+          price: currentPrice,
+          color: isUp ? "#22c55e" : "#ef4444",
+          lineWidth: 2,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: "⚡ LIVE",
+        });
+      } catch (e) {
+        console.warn("Initial price line error:", e);
+      }
     }
 
     // Indicator Lines (EMA 9, EMA 21, SMA 50, VWAP)
@@ -223,15 +387,15 @@ export function TradingViewChart({
     // Subscribe to crosshair move for HUD
     chart.subscribeCrosshairMove((param) => {
       if (!param || !param.time || !param.point) {
-        if (bars.length > 0) {
-          const last = bars[bars.length - 1];
+        if (lastBarRef.current) {
+          const last = lastBarRef.current;
           setHoveredData({
             open: last.open,
             high: last.high,
             low: last.low,
             close: last.close,
-            volume: last.volume,
-            date: new Date(last.date).toLocaleDateString("en-IN", {
+            volume: lastVolumeRef.current,
+            date: new Date((last.time as number) * 1000).toLocaleDateString("en-IN", {
               month: "short",
               day: "numeric",
               hour: interval !== "1d" ? "2-digit" : undefined,
@@ -274,6 +438,9 @@ export function TradingViewChart({
       window.removeEventListener("resize", handleResize);
       chart.remove();
       chartRef.current = null;
+      candleSeriesRef.current = null;
+      areaSeriesRef.current = null;
+      livePriceLineRef.current = null;
     };
   }, [chartData, chartType, activeOverlays, indicators, interval, bars]);
 
@@ -340,30 +507,63 @@ export function TradingViewChart({
         </div>
       </div>
 
-      {/* TradingView OHLCV Floating HUD Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 mb-2 text-xs font-mono">
-        {hoveredData ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-muted-foreground">{hoveredData.date}</span>
-            <span>
-              O: <b className="text-foreground">{formatINR(hoveredData.open)}</b>
+      {/* TradingView OHLCV Floating HUD Bar + Live Price Tick Badge */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1 mb-2">
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+          {/* Real-time Ticking Price Pill with Visual Pulse & Up/Down Flash */}
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono font-black text-xs sm:text-sm transition-all duration-300 ${
+              priceFlash === "up"
+                ? "bg-emerald-500/25 text-emerald-300 border-emerald-400 shadow-[0_0_12px_rgba(34,197,94,0.4)] scale-105"
+                : priceFlash === "down"
+                ? "bg-rose-500/25 text-rose-300 border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.4)] scale-105"
+                : "bg-secondary/60 text-foreground border-border/60"
+            }`}
+            title="Real-time Upstox Exchange Tick"
+          >
+            <span className="relative flex h-2 w-2">
+              <span
+                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                  (dayChange ?? 0) >= 0 ? "bg-emerald-400" : "bg-rose-400"
+                }`}
+              />
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  (dayChange ?? 0) >= 0 ? "bg-emerald-500" : "bg-rose-500"
+                }`}
+              />
             </span>
-            <span>
-              H: <b className="text-foreground">{formatINR(hoveredData.high)}</b>
-            </span>
-            <span>
-              L: <b className="text-foreground">{formatINR(hoveredData.low)}</b>
-            </span>
-            <span>
-              C: <b className={isGreen ? "text-emerald-400 font-bold" : "text-red-400 font-bold"}>{formatINR(hoveredData.close)}</b>
-            </span>
-            <span className="text-muted-foreground">
-              Vol: <b className="text-foreground">{formatNumber(hoveredData.volume)}</b>
-            </span>
+            <span>{formatINR(currentPrice || hoveredData?.close || 0)}</span>
+            {dayChange !== undefined && (
+              <span className={`text-[10px] sm:text-[11px] font-bold ${dayChange >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                {dayChange >= 0 ? "+" : ""}{formatINR(dayChange)} ({dayChangePct !== undefined ? `${dayChangePct >= 0 ? "+" : ""}${dayChangePct}%` : ""})
+              </span>
+            )}
           </div>
-        ) : (
-          <div className="text-muted-foreground">Hover over chart for OHLCV data</div>
-        )}
+
+          {hoveredData ? (
+            <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-[11px] sm:text-xs">
+              <span className="hidden md:inline">{hoveredData.date}</span>
+              <span>
+                O: <b className="text-foreground">{formatINR(hoveredData.open)}</b>
+              </span>
+              <span>
+                H: <b className="text-emerald-400">{formatINR(hoveredData.high)}</b>
+              </span>
+              <span>
+                L: <b className="text-rose-400">{formatINR(hoveredData.low)}</b>
+              </span>
+              <span>
+                C: <b className={isGreen ? "text-emerald-400 font-bold" : "text-red-400 font-bold"}>{formatINR(hoveredData.close)}</b>
+              </span>
+              <span className="hidden sm:inline">
+                Vol: <b className="text-foreground">{formatNumber(hoveredData.volume)}</b>
+              </span>
+            </div>
+          ) : (
+            <div className="text-muted-foreground">Streaming real-time ticks...</div>
+          )}
+        </div>
 
         {/* Indicators Overlay Chips */}
         <div className="flex items-center gap-1.5">
@@ -406,7 +606,7 @@ export function TradingViewChart({
       <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground px-1">
         <span>TradingView Canvas Engine • Scroll to zoom, drag to pan</span>
         <span className="flex items-center gap-1 font-semibold text-primary">
-          <TrendingUp className="h-3 w-3" /> Real-time NSE/BSE Feed
+          <Zap className="h-3 w-3 text-emerald-400 fill-emerald-400" /> UPSTOX Live Tick Synced
         </span>
       </div>
     </div>

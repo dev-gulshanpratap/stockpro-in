@@ -378,6 +378,9 @@ export default function Home() {
             interval={interval}
             onPeriodChange={setPeriod}
             onIntervalChange={setInterval}
+            currentPrice={summary?.current_price}
+            dayChange={summary?.day_change}
+            dayChangePct={summary?.day_change_pct}
           />
 
           {/* Real-Time Price & Breakout Alert System */}

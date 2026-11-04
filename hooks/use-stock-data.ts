@@ -85,7 +85,7 @@ export function useStockData(ticker: string, period: string, interval: string, a
       } catch (e) {
         // Silently ignore background polling errors
       }
-    }, 3000);
+    }, 2000);
 
     return () => {
       mounted = false;
