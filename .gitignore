@@ -6,7 +6,9 @@ out/
 # Environment
 .env
 .env.local
+.env.production
 .env.production.local
+.env*.local
 
 # Debug
 npm-debug.log*
