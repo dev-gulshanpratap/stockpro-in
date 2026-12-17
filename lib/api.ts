@@ -111,7 +111,7 @@ export const api = {
     ),
 
   getSentiment: (ticker: string) =>
-    fetchAPI<SentimentResponse>(`/api/sentiment/${encodeURIComponent(ticker)}`, { ttlMs: 300000 }),
+    fetchAPI<SentimentResponse>(`/api/sentiment/${encodeURIComponent(ticker)}`, { ttlMs: 0 }),
 
   runBacktest: (ticker: string, cost = 0) =>
     fetchAPI<BacktestResult>(`/api/backtest/${encodeURIComponent(ticker)}?cost_bps=${cost}`, {

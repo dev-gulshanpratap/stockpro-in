@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import { istDate } from '@/lib/sessions';
+const day = (s: string) => istDate(Date.parse(s));
 function saveCsv(rows: (string | number)[][], file: string) {
   const url = URL.createObjectURL(
     new Blob([rows.map((r) => r.join(',')).join('\r\n')], { type: 'text/csv' }),
@@ -24,7 +26,7 @@ interface BacktestPanelProps {
 }
 
 export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) {
-  const [cost, setCost] = useState('0');
+  const [cost, setCost] = useState(() => String(backtest?.cost_bps ?? 0));
   const controls = (
     <div className="flex flex-wrap gap-3 items-end">
       <label className="text-xs text-muted-foreground">
@@ -149,16 +151,19 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
         </div>
 
         <p className="text-xs text-muted-foreground">
-          {backtest.equity[0].date.slice(0, 10)} to {backtest.equity.at(-1)?.date.slice(0, 10)} · ₹1 lakh
-          initial cash. Long only, next open fills, final close exit. Daily equity drawdown. Sharpe uses 252
-          sessions and a zero risk-free rate. This test measures the MACD strategy only.
+          {day(backtest.equity[0].date)} to {day(backtest.equity.at(-1)!.date)} IST · ₹1 lakh initial cash.
+          Long only, next open fills, final close exit. Daily equity drawdown. Sharpe uses 252 sessions and a
+          zero risk-free rate. This test measures the MACD strategy only.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             size="sm"
             onClick={() =>
-              saveCsv([['date', 'equity'], ...backtest.equity.map((x) => [x.date, x.value])], 'equity.csv')
+              saveCsv(
+                [['date_ist', 'equity'], ...backtest.equity.map((x) => [day(x.date), x.value])],
+                'equity.csv',
+              )
             }
           >
             Equity CSV
@@ -169,8 +174,8 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
             onClick={() =>
               saveCsv(
                 [
-                  ['date', 'side', 'price', 'shares', 'net_profit'],
-                  ...backtest.trades.map((x) => [x.date, x.type, x.price, x.shares, x.profit ?? '']),
+                  ['date_ist', 'side', 'price', 'shares', 'net_profit'],
+                  ...backtest.trades.map((x) => [day(x.date), x.type, x.price, x.shares, x.profit ?? '']),
                 ],
                 'trades.csv',
               )
@@ -179,6 +184,11 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
             Trades CSV
           </Button>
         </div>
+        {String(backtest.cost_bps) !== cost && (
+          <p role="status" className="text-xs text-amber-300">
+            Results and exports still use {backtest.cost_bps} bps. Run again to apply the new cost.
+          </p>
+        )}
         {controls}
       </CardContent>
     </Card>

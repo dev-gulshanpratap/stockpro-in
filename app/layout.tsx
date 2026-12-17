@@ -6,7 +6,12 @@ const font = localFont({
   display: 'swap',
   weight: '100 900',
 });
-export const viewport: Viewport = { themeColor: '#0a0c13', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = {
+  themeColor: '#0a0c13',
+  width: 'device-width',
+  viewportFit: 'cover',
+  initialScale: 1,
+};
 export const metadata: Metadata = {
   title: 'StockProphet India | Market Research & Paper Trading',
   description: 'NSE and BSE charts, historical scenarios, screeners and paper trading.',

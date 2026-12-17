@@ -1,1 +1,56 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StockProphet · Offline</title><style>body{margin:14vh auto;padding:25px;color:#fafaff;background:#0a0c13;max-width:470px;font:16px/1.55 system-ui}a{color:#b8b2ff}</style></head><body><h1>You're offline</h1><p>StockProphet paused quotes, forecasts and alerts. Connect to the internet to refresh market data.</p><a href="/">Reconnect to the terminal</a></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a0c13" />
+    <title>StockProphet · Offline</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 26px;
+        background: #0a0c13;
+        color: #eff1ff;
+        min-height: 85vh;
+        display: grid;
+        place-items: center;
+        font: 16px/1.55 system-ui;
+      }
+      main {
+        max-width: 395px;
+        background: #151724;
+        border: 1px solid #292d41;
+        border-radius: 22px;
+        padding: 28px;
+      }
+      p {
+        color: #adb4ca;
+      }
+      a {
+        background: #8672f6;
+        color: white;
+        padding: 13px 17px;
+        text-decoration: none;
+        border-radius: 12px;
+        display: inline-block;
+      }
+      h1 {
+        letter-spacing: -0.04em;
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/mark.svg" width="44" alt="StockProphet India" />
+      <h1>You're offline</h1>
+      <p>
+        Market data needs a connection. Your saved local lists, drawings and history are still on this device.
+      </p>
+      <a href="/">Reconnect to the terminal</a>
+    </main>
+    <script>
+      window.addEventListener('online', () => location.reload(), { once: true });
+    </script>
+  </body>
+</html>

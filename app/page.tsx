@@ -22,6 +22,11 @@ import {
   Play,
   RefreshCcw,
 } from 'lucide-react';
+import { useDeviceAlerts } from '@/components/useDeviceAlerts';
+import { BackgroundAlerts } from '@/components/BackgroundAlerts';
+import { useInstall } from '@/components/InstallApp';
+import { useCloud } from '@/hooks/use-cloud';
+import { CloudAccount } from '@/components/CloudAccount';
 import { Backups } from '@/components/Backups';
 import { Avatar, WatchCard, Study } from '@/components/Desk';
 import { type Holiday, exchangeOf } from '@/lib/sessions';
@@ -99,7 +104,9 @@ export default function Home() {
   const [period, setPeriod] = useState('3mo');
   const [interval, setInterval] = useState('1d');
   const [auto, setAuto] = useState(true);
-  const [watch, setWatch] = useState(defaultList);
+  const [localList, setWatch] = useState(defaultList);
+  const cloud = useCloud(localList);
+  const watch = cloud.watch;
   const [minutes, setMinutes] = useState(15);
   const [stream, streamingMode] = useState(false);
   const [mounted, mount] = useState(false);
@@ -111,9 +118,16 @@ export default function Home() {
     reminder: 'checking',
   });
   const journal = useJournal();
+  const install = useInstall();
+  const deviceAlerts = useDeviceAlerts(auto && !install.offline, info.days);
   useEffect(() => {
     try {
       mount(true);
+      const url = new URL(location.href);
+      const target = url.searchParams.get('stock'),
+        section = url.searchParams.get('tab');
+      if (target && /^[A-Z0-9^][A-Z0-9^&_.-]{0,47}$/.test(target)) setTicker(target);
+      if (section && tabs.some((t) => t[0] === section)) setTab(section as Tab);
       streamingMode(localStorage.getItem('sp_stream') === 'on');
       language(localStorage.getItem('sp_lang') === 'hi');
     } catch {}
@@ -172,7 +186,7 @@ export default function Home() {
     streaming,
     now,
     reload,
-  } = useStockData(ticker, period, interval, auto, info.days, stream);
+  } = useStockData(ticker, period, interval, auto && !install.offline, info.days, stream);
   const p = forecast.value;
   const selected = (symbol: string) => {
     setTicker(symbol);
@@ -200,6 +214,10 @@ export default function Home() {
     } catch {}
   }, []);
   function toggle(symbol: string) {
+    if (cloud.connected) {
+      void cloud.sync(watch.includes(symbol) ? 'remove' : 'add', symbol);
+      return;
+    }
     const next = watch.includes(symbol) ? watch.filter((t) => t !== symbol) : [...watch, symbol];
     setWatch(next);
     try {
@@ -311,6 +329,8 @@ export default function Home() {
             </button>
           </div>
           <div className="p-5 space-y-5 text-sm">
+            <CloudAccount cloud={cloud} />
+            {install.panel}
             <div className="flex items-center justify-between">
               <span>Navigation language</span>
               <button onClick={switchLang} className="action">
@@ -377,15 +397,26 @@ export default function Home() {
                 }
               </p>
             </div>
-            <Backups watch={watch} />
-            <p className="hint">
-              Press / to search. Tap a star to save a stock in this browser. Use your browser’s Install app or
-              Add to Home Screen option for quick access.
-            </p>
+            <Backups watch={watch} cloud={cloud} />
+            <p className="hint">Press / to search. Tap the star to toggle a stock in the active watchlist.</p>
           </div>
         </dialog>
       )}
       <div className="workspace">
+        {install.banner}
+        {cloud.error && (
+          <div role="alert" className="notice">
+            {cloud.error}{' '}
+            <button className="underline" onClick={() => setPrefs(true)}>
+              Open settings
+            </button>
+          </div>
+        )}
+        {cloud.connected && (
+          <button className="sync-strip" onClick={() => setPrefs(true)}>
+            {cloud.busy ? 'Syncing…' : 'Cloud watchlist · ' + watch.length + ' stocks'}
+          </button>
+        )}
         <IndicesBar onSelectIndex={selected} enabled={auto && visibleTab} summary={q} />
         {(!auto || session.holiday || ['soon', 'expired'].includes(info.reminder)) && (
           <div className="notice">
@@ -409,7 +440,8 @@ export default function Home() {
                       <h2 aria-label={ticker}>{ticker.replace(/\.(NS|BO)$/, '')}</h2>
                       <small>{session.exchange}</small>
                       <button
-                        title="Toggle watchlist"
+                        disabled={cloud.busy || cloud.loading}
+                        title={cloud.connected ? 'Toggle cloud watchlist' : 'Toggle watchlist'}
                         aria-label="Toggle watchlist"
                         aria-pressed={watch.includes(ticker)}
                         onClick={() => toggle(ticker)}
@@ -491,6 +523,7 @@ export default function Home() {
               )}
               {tab === 'terminal' && (
                 <TradingViewChart
+                  symbol={ticker}
                   source={history?.source}
                   key={ticker + period + interval}
                   bars={history?.bars || []}
@@ -521,6 +554,14 @@ export default function Home() {
                       symbol={ticker}
                       currentPrice={q.current_price}
                       active={status === 'Live'}
+                    />
+                    {deviceAlerts}
+                    <BackgroundAlerts
+                      key={ticker + cloud.id}
+                      symbol={ticker}
+                      cloud={cloud}
+                      price={q.current_price}
+                      settings={() => setPrefs(true)}
                     />
                   </details>
                 )}

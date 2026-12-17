@@ -584,3 +584,310 @@ test('index fallback only compares completed regular daily bars', () => {
   assert.equal(lastIndexClose(h, now + 9 * day), null);
   assert.equal(lastIndexClose({ ...h, symbol: 'TCS.NS' }, now), null);
 });
+
+const { pastWeight, passesValidation, preferContext } = require('../lib/quant-predictor.ts');
+const { bySymbol } = require('../lib/journal.ts');
+const { classifyHeadline } = require('../lib/sentiment-engine.ts');
+const { eligible, trustedSubscription } = require('../lib/push-rules.ts');
+
+test('IST dates preserve the midnight trading session across year boundaries', () => {
+  assert.equal(istDate(Date.parse('2026-12-16T18:30:00.000Z')), '2026-12-17');
+  assert.equal(istDate(Date.parse('2026-12-31T18:30:00Z')), '2027-01-01');
+});
+test('adaptive weight uses only recent known returns and has a cold start', () => {
+  const good = { raw: 0.012, actual: 0.012 },
+    noisy = { raw: 0.012, actual: 0.001 };
+  assert.equal(pastWeight([good]), 0.5);
+  assert.equal(pastWeight(Array(24).fill(good)), 1);
+  assert.equal(pastWeight([...Array(200).fill(good), ...Array(24).fill(noisy)]), 0.25);
+});
+test('future bars have no effect on reported metrics or the current scenario', () => {
+  const prefix = history.slice(0, -100);
+  const time = Date.parse(prefix.at(-1).date) + 300001;
+  const pred = generatePrediction('X', prefix, indicators.slice(0, prefix.length), 15, time);
+  const altered = history.map((bar, i) => (i < prefix.length ? bar : { ...bar, close: bar.close * 500 }));
+  assert.deepEqual(generatePrediction('X', altered, indicators, 15, time), pred);
+  assert.ok(pred.metrics.raw_mae >= 0 && pred.metrics.baseline_mae >= 0);
+});
+test('flat markets cannot qualify as improvements over the unchanged baseline', () => {
+  const noisy = history.map((b) => ({ ...b, open: 100, high: 100, low: 100, close: 100 }));
+  const f = generatePrediction('X', noisy, calculateIndicators('X', '1mo', '5m', noisy).data, 15, at);
+  assert.equal(f.metrics.validated, false);
+  assert.equal(f.signal.direction, 'NEUTRAL');
+  assert.equal(f.signal.stop_loss, undefined);
+});
+test('forward dashboard separates symbols and excludes pending and historical results', () => {
+  const a = { symbol: 'A.NS', base: 100, target: 101, actual: 102, historical: false };
+  const r = bySymbol([
+    a,
+    { ...a, actual: undefined },
+    { ...a, historical: true },
+    { ...a, symbol: 'B.NS', actual: 97 },
+  ]);
+  assert.equal(r[0].n, 1);
+  assert.equal(r[0].history, 1);
+  assert.equal(r[0].pending, 1);
+  assert.equal(r[0].skill, 50);
+  assert.equal(r[1].accuracy, 0);
+  assert.equal(r[1].skill, -33.33);
+  assert.equal(bySymbol([{ ...a, actual: 100 }])[0].skill, null);
+});
+test('distinguish mentions, multi-stock roundups and unrelated names on both exchanges', () => {
+  assert.equal(classifyHeadline('TCS.NS', 'TCS shares jump', []), 'direct');
+  assert.equal(classifyHeadline('TCS.BO', 'Tata Consultancy Services earnings', []), 'direct');
+  assert.equal(classifyHeadline('INFY.NS', 'Market wrap: Infosys up, TCS down', []), 'related');
+  assert.equal(classifyHeadline('INFY.NS', 'Stocks under pressure', [], true), 'related');
+  assert.equal(classifyHeadline('ITC.NS', 'ITCLOSE shares jump', []), null);
+  assert.equal(classifyHeadline('RELIANCE.NS', 'Reliance Power reports growth', ['RELIANCE.NS'], true), null);
+});
+test('provider-tagged general coverage cannot contribute to the company score', async (t) => {
+  mockToken(t);
+  t.mock.method(global, 'fetch', async (url) =>
+    url.includes('/v2/news')
+      ? Response.json({
+          status: 'success',
+          data: {
+            [getInstrumentKey('TCS.NS')]: [
+              'TCS reports profit',
+              'Stocks to watch: TCS crash',
+              'Banks fall',
+            ].map((heading, i) => ({
+              heading,
+              article_link: 'https://example.com/' + i,
+              published_time: Date.now(),
+            })),
+          },
+        })
+      : Response.json({ news: [] }),
+  );
+  const r = await getStockSentiment('TCS.NS');
+  assert.equal(r.articles.length, 3);
+  assert.equal(r.overall_score, 0.25);
+  assert.equal(r.articles[0].match, 'direct');
+});
+test('push scan requires fresh price, matching stock, correct side and an open session', () => {
+  const r = { state: 'armed', symbol: 'TCS.NS', target: 125, side: 'ABOVE' };
+  const q = {
+    symbol: r.symbol,
+    current_price: 125,
+    market_status: 'open',
+    feed_source: 'Upstox',
+    quoted_at: now,
+    traded_at: now,
+  };
+  assert.equal(eligible(r, q, now, []), true);
+  assert.equal(eligible({ ...r, side: 'BELOW' }, q, now, []), true);
+  assert.equal(eligible({ ...r, side: 'BELOW', target: 120 }, q, now, []), false);
+  for (const x of [
+    { symbol: 'TCS.BO' },
+    { feed_source: 'Yahoo' },
+    { stale: true },
+    { quoted_at: now - 16000 },
+    { traded_at: now - 62000 },
+    { current_price: 0 },
+  ]) {
+    assert.equal(eligible(r, { ...q, ...x }, now, []), false);
+  }
+  assert.equal(eligible({ ...r, state: 'sent' }, q, now, []), false);
+  assert.equal(eligible(r, q, now, [{ date: '2026-12-17', markets: ['NSE'] }]), false);
+});
+test('push endpoints are restricted to HTTPS browser push services', () => {
+  const keys = { auth: 'a'.repeat(22), p256dh: 'b'.repeat(87) };
+  assert.ok(trustedSubscription({ endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys }));
+  for (const endpoint of [
+    'http://fcm.googleapis.com/send',
+    'https://example.org/send',
+    'https://fcm.googleapis.com.example.org/send',
+    'https://fcm.googleapis.com:8443/x',
+    'https://user@web.push.apple.com/path',
+  ]) {
+    assert.equal(trustedSubscription({ endpoint, keys }), false);
+  }
+  assert.equal(trustedSubscription({ endpoint: 'https://web.push.apple.com/example', keys: {} }), false);
+});
+
+test('direction and error must both pass and at least 20 windows are required', () => {
+  assert.equal(passesValidation(19, 2, 3, 55), false);
+  assert.equal(passesValidation(20, 2, 2, 80), false);
+  assert.equal(passesValidation(40, 1, 2, 50), false);
+  assert.equal(passesValidation(60, 1, 2, 56), true);
+});
+test('session and volatility matching needs prior evidence to displace original model', () => {
+  const ok = { raw: 0.02, adjusted: 0.011, actual: 0.01 };
+  assert.equal(preferContext(Array(7).fill(ok)), false);
+  assert.equal(preferContext(Array(24).fill(ok)), true);
+  assert.equal(preferContext(Array(24).fill({ ...ok, adjusted: 0.01995 })), false);
+});
+
+test('web push request encrypts a notification using an ephemeral test subscriber without sending it', async () => {
+  const { randomBytes } = require('node:crypto');
+  const web = await import('web-push');
+  const subscriber = web.generateVAPIDKeys(),
+    keys = web.generateVAPIDKeys();
+  const sub = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/local-test',
+    keys: { auth: randomBytes(16).toString('base64url'), p256dh: subscriber.publicKey },
+  };
+  assert.ok(trustedSubscription(sub));
+  const r = web.generateRequestDetails(sub, 'local-only-stock-alert', {
+    TTL: 120,
+    urgency: 'high',
+    vapidDetails: { ...keys, subject: 'mailto:qa@example.invalid' },
+  });
+  assert.equal(r.headers['Content-Encoding'], 'aes128gcm');
+  assert.ok(!r.body.includes('local-only-stock-alert'));
+});
+test('service worker renders the price and opens a same-site stock deep link', async () => {
+  const vm = require('node:vm');
+  const events = {};
+  let shown, opened, finish;
+  const self = {
+    location: { origin: 'https://example.invalid' },
+    addEventListener: (name, fn) => (events[name] = fn),
+    registration: {
+      showNotification: async (title, options) => {
+        shown = { title, options };
+      },
+    },
+    clients: {
+      openWindow: async (url) => {
+        opened = url;
+      },
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/sw.js'), 'utf8'), { self, URL });
+  const waitUntil = (p) => {
+    finish = p;
+  };
+  events.push({
+    data: { json: () => ({ id: '1', symbol: 'M&M.NS', side: 'ABOVE', price: 123, target: 122 }) },
+    waitUntil,
+  });
+  await finish;
+  assert.match(shown.title, /M&M/);
+  assert.match(shown.options.body, /123\.00/);
+  events.notificationclick({ notification: { close() {}, data: shown.options.data }, waitUntil });
+  await finish;
+  assert.equal(opened, 'https://example.invalid/?stock=M%26M.NS');
+  events.notificationclick({
+    notification: { close() {}, data: { symbol: 'https://other.invalid' } },
+    waitUntil,
+  });
+  await finish;
+  assert.equal(opened, 'https://example.invalid/');
+});
+test('scheduled scanner rejects anonymous requests, scans fresh prices once and expires dead subscriptions', async (t) => {
+  const input = fs.readFileSync(require.resolve('../app/api/push/route.ts'), 'utf8');
+  const code = ts.transpileModule(input, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const config = {
+    NEXT_PUBLIC_SUPABASE_URL: 'https://sp-test.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_' + 'x'.repeat(25),
+    SP_ALERT_CRON_SECRET: 'y'.repeat(32),
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY: 'a'.repeat(87),
+    VAPID_PRIVATE_KEY: 'b'.repeat(43),
+    VAPID_SUBJECT: 'mailto:test@example.invalid',
+    UPSTOX_ACCESS_TOKEN: 'example',
+  };
+  const calls = [],
+    updates = [];
+  const rule = {
+    symbol: 'TCS.NS',
+    target: 99,
+    side: 'ABOVE',
+    state: 'armed',
+    lease: 'example',
+    subscription: {
+      keys: { auth: 'a'.repeat(22), p256dh: 'b'.repeat(87) },
+      endpoint: 'https://web.push.apple.com/mock',
+    },
+  };
+  const records = [
+    { ...rule, id: 'sent' },
+    { ...rule, id: 'skip', target: 150 },
+    { ...rule, id: 'expired' },
+    { ...rule, id: 'unsafe', subscription: { endpoint: 'invalid' } },
+  ];
+  const localRequire = (name) => {
+    if (name === 'web-push')
+      return {
+        sendNotification: async (sub, payload) => {
+          const data = JSON.parse(payload);
+          calls.push(data.id);
+          if (data.id === 'expired') throw { statusCode: 410 };
+        },
+      };
+    if (name === '@/lib/calendar') return { calendar: async () => [] };
+    if (name === '@/lib/upstox-service')
+      return {
+        getInstrumentKey: () => true,
+        usableCredential: () => true,
+        marketBatch: async () =>
+          new Map([
+            [
+              'TCS.NS',
+              {
+                symbol: rule.symbol,
+                market_status: 'open',
+                feed_source: 'Upstox',
+                traded_at: now,
+                quoted_at: now,
+                current_price: 100,
+              },
+            ],
+          ]),
+      };
+    if (name === '@/lib/sessions') return require('../lib/sessions.ts');
+    if (name === '@/lib/push-rules') return require('../lib/push-rules.ts');
+    if (name === 'node:crypto') return require(name);
+    throw Error('Unexpected test import');
+  };
+  const db = async (url, init) => {
+    assert.equal(init.headers.apikey, config.SUPABASE_SECRET_KEY);
+    if (url.endsWith('rpc/sp_claim_push')) return Response.json(records);
+    updates.push(JSON.parse(init.body).state);
+    return Response.json([]);
+  };
+  const api = {};
+  new Function('exports', 'require', 'process', 'fetch', 'Date', code)(
+    api,
+    localRequire,
+    { env: config },
+    db,
+    { now: () => now },
+  );
+  assert.equal((await api.POST(new Request('https://example.invalid/api/push'))).status, 401);
+  const r = await api.POST(
+    new Request('https://example.invalid/api/push', {
+      headers: { Authorization: 'Bearer ' + config.SP_ALERT_CRON_SECRET },
+    }),
+  );
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).sent, 1);
+  assert.deepEqual(calls, ['sent', 'expired']);
+  assert.deepEqual(updates.sort(), ['expired', 'expired', 'sent']);
+});
+test('a standalone 15:30 timestamp is not an additional completed five-minute bar', () => {
+  const bars = history.slice(0, 75 * 20);
+  const last = Date.parse(bars.at(-1).date);
+  const stamp = new Date(last + 300000).toISOString();
+  bars.push({ ...bars.at(-1), date: stamp, close: 123 });
+  const f = generatePrediction(
+    'X',
+    bars,
+    calculateIndicators('X', '1mo', '5m', bars).data,
+    15,
+    last + 3600000,
+  );
+  assert.equal(f.as_of, stamp);
+  assert.equal(f.current_price, bars.at(-2).close);
+  assert.ok(f.history_only);
+});
+
+test('watchlist ignores malformed quotes without dropping complete rows', () => {
+  const { watchRows } = require('../lib/quote.ts');
+  const row = { symbol: 'TCS.NS', current_price: 100, day_change: 0, day_change_pct: 0 };
+  assert.deepEqual(watchRows([null, row, { ...row, day_change_pct: undefined }, { ...row, current_price: 0 }]), [row]);
+  assert.throws(() => watchRows({}));
+});

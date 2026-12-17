@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { capture, settle, score, hit, type Entry } from '@/lib/journal';
+import { capture, settle, score, bySymbol, hit, type Entry } from '@/lib/journal';
 import type { PredictionResponse } from '@/lib/types';
 import { api } from '@/lib/api';
 import { ist, positive } from '@/lib/quote';
@@ -98,11 +98,12 @@ function csv(rows: Entry[]) {
     'Minutes',
     'Feed',
     'Base',
-    'Median',
+    'Forecast',
     'Due UTC',
     'Actual',
     'Result',
     'Paper signal',
+    'Model',
   ];
   const content = rows.map((r) => [
     r.symbol,
@@ -115,6 +116,7 @@ function csv(rows: Entry[]) {
     r.actual ?? '',
     outcome(r),
     r.signal,
+    r.model ?? '3.0',
   ]);
   const text = [header, ...content]
     .map((row) =>
@@ -159,13 +161,16 @@ export function Scorecard({
   const [days, period] = useState(30),
     [minutes, horizon] = useState(0),
     [symbol, pick] = useState('');
+  const [version, model] = useState('');
   const now = Date.now();
-  const filtered = journal.entries.filter(
+  const scoped = journal.entries.filter(
     (r) =>
-      (!symbol || r.symbol === symbol) &&
+      (!version || (r.model ?? '3.0') === version) &&
       (!minutes || r.minutes === minutes) &&
       (days === 1 ? istDate(r.created) === istDate(now) : r.created >= now - days * 86400000),
   );
+  const filtered = scoped.filter((r) => !symbol || symbol === r.symbol);
+  const groups = bySymbol(scoped);
   const m = score(filtered);
   return (
     <div className="panel space-y-4">
@@ -201,7 +206,70 @@ export function Scorecard({
             </option>
           ))}
         </select>
+        <select aria-label="Model version" value={version} onChange={(e) => model(e.target.value)}>
+          <option value="">All versions</option>
+          <option value="3.1">v3.1 · Adaptive</option>
+          <option value="3.0">v3.0 · Original</option>
+        </select>
       </div>
+      <section className="by-stock" aria-label="Stock accuracy dashboard">
+        <header>
+          <div>
+            <small>FORWARD RESULTS</small>
+            <h4>Accuracy by stock</h4>
+          </div>
+          <button className="action" disabled={!scoped.length} onClick={() => csv(scoped)}>
+            All stocks CSV
+          </button>
+        </header>
+        <p className="hint">
+          Compare stocks in this period, horizon and version. Select a row to filter the history below. Lower
+          mean absolute error (MAE) is better.
+        </p>
+        {!groups.length && (
+          <p className="p-3 text-sm">
+            Your first saved forecast will appear here. Scores need a matching closing candle.
+          </p>
+        )}
+        <div className="accuracy-rows">
+          {groups.map((g) => (
+            <button
+              className="accuracy-row"
+              key={g.symbol}
+              aria-pressed={symbol === g.symbol}
+              onClick={() => pick(symbol === g.symbol ? '' : g.symbol)}
+            >
+              <span>
+                <b>{g.symbol}</b>
+                <small>
+                  {g.correct}/{g.n} correct · {g.pending} unscored · {g.history} historical
+                </small>
+              </span>
+              <span>
+                <b>{g.accuracy == null ? '—' : g.accuracy + '%'}</b>
+                <small>{!g.n ? 'Awaiting results' : g.n < 20 ? 'Small sample' : 'Direction'}</small>
+                <i className="meter">
+                  <i style={{ width: (g.accuracy ?? 0) + '%' }} />
+                </i>
+              </span>
+              <span>
+                <b>{g.error == null ? '—' : formatINR(g.error)}</b>
+                <small>Model MAE</small>
+              </span>
+              <span>
+                <b>{g.baseline == null ? '—' : formatINR(g.baseline)}</b>
+                <small>Unchanged MAE</small>
+              </span>
+              <span>
+                <b className={g.skill == null ? '' : g.skill >= 0 ? 'gain' : 'loss'}>
+                  {g.skill == null ? '—' : (g.skill > 0 ? '+' : '') + g.skill + '%'}
+                </b>
+                <small>Error reduction</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {[
           ['Saved', filtered.length],

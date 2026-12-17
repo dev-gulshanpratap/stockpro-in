@@ -1370,3 +1370,267 @@ summary::marker {
     height: 100dvh;
   }
 }
+
+/* Forecast evaluation and per-stock journal */
+.validation-strip,
+.by-stock {
+  border: 1px solid #9384fa38;
+  padding: 16px;
+  border-radius: 15px;
+  background: linear-gradient(120deg, #8577ff10, #45cab404);
+}
+.validation-strip {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.validation-strip small,
+.by-stock small {
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1.5;
+  display: block;
+}
+.by-stock header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.by-stock header small {
+  font-weight: 700;
+  color: #b4a6ff;
+  letter-spacing: 0.12em;
+}
+.by-stock h4 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.accuracy-rows {
+  max-height: 405px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.accuracy-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(170px, 1.65fr) repeat(4, minmax(0, 1fr));
+  text-align: left;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+  padding: 14px 9px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.accuracy-row:hover,
+.accuracy-row[aria-pressed='true'] {
+  background: #9378ff18;
+}
+.meter {
+  display: block;
+  height: 4px;
+  width: 100%;
+  background: #34374a;
+  border-radius: 5px;
+  margin-top: 6px;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #9884ff, #30d8be);
+}
+@media (max-width: 780px) {
+  .accuracy-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 14px 3px;
+    gap: 10px;
+  }
+  .accuracy-row > span:first-child {
+    grid-column: 1/-1;
+  }
+  .by-stock {
+    padding: 12px;
+  }
+}
+.draw-tools {
+  padding: 6px 16px 9px;
+  font-size: 12px;
+  color: #b7bed4;
+}
+.draw-tools > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.draw-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #22263a;
+}
+.draw-tools button[aria-pressed='true'] {
+  color: #e7e4ff;
+  background: #564ba5;
+}
+.draw-tools button:disabled {
+  opacity: 0.45;
+}
+.draw-tools p {
+  margin-top: 7px;
+  font-size: 11px;
+  color: #b7bed4;
+}
+.draw-hit {
+  position: absolute;
+  inset: 0 0 27px;
+  z-index: 5;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cloud-card {
+  border: 1px solid #8f79ff44;
+  border-radius: 14px;
+  background: #8f79ff0b;
+  padding: 14px;
+}
+.cloud-card h4 svg,
+.sync-strip {
+  color: #baaaff;
+}
+.cloud-card input:not([type='checkbox']),
+.cloud-card select {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--rule);
+  background: var(--panel, #1c2031);
+  color: var(--ink);
+  padding: 10px;
+  border-radius: 8px;
+}
+.sync-strip {
+  font-size: 12px;
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.sync-strip::before {
+  content: '';
+  background: #35d7b2;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.settings {
+  width: min(452px, 94vw);
+  max-width: 94vw;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settings .card-head {
+  position: sticky;
+  top: 0;
+  background: #171926;
+  z-index: 1;
+}
+@media (max-width: 740px) {
+  .topline {
+    padding-top: env(safe-area-inset-top);
+  }
+  .topline nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 45;
+    max-width: none;
+    width: 100%;
+    background: #111320f7;
+    backdrop-filter: blur(18px);
+    border-top: 1px solid #2b3046;
+    padding: 5px 3px calc(5px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 26px #090b151f;
+  }
+  .topline nav button {
+    width: 20%;
+    height: 53px;
+    font-size: 11px;
+    min-width: 0;
+    border-radius: 12px;
+  }
+  .topline nav button[aria-current='page'] {
+    background: #9384ff19;
+    color: #b3a8ff;
+  }
+  .topline nav button[aria-current='page']::after {
+    display: none;
+  }
+  .topline nav svg {
+    width: 19px;
+    height: 19px;
+  }
+  body {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  html {
+    scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .tools {
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .tools button,
+  .tools select,
+  .periods button,
+  .draw-tools button {
+    height: 39px;
+  }
+  .draw-tools {
+    padding: 5px 9px;
+  }
+  .draw-tools button {
+    padding: 5px 8px;
+  }
+  .iconbtn {
+    min-width: 35px;
+    min-height: 35px;
+  }
+  .filters select,
+  .settings input:not([type='checkbox']),
+  .cloud-card input,
+  .cloud-card select {
+    font-size: 16px;
+  }
+  .settings button,
+  .filters button {
+    min-height: 37px;
+  }
+  .enlarged {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    overflow-y: auto;
+  }
+  .enlarged .chart-surface {
+    min-height: 200px;
+  }
+  body:has(.enlarged) .topline nav {
+    visibility: hidden;
+  }
+  .benchmarks {
+    scroll-snap-type: x proximity;
+  }
+  .benchmark {
+    scroll-snap-align: start;
+  }
+}

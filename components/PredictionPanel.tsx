@@ -68,7 +68,7 @@ export function PredictionPanel({
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          ['Median scenario', formatINR(point.predicted_price)],
+          ['Adjusted forecast', formatINR(point.predicted_price)],
           ['Change', formatPercent(point.change_pct)],
           ['10th – 90th percentile', formatINR(point.lower_bound) + ' – ' + formatINR(point.upper_bound)],
           ['Pattern agreement', p.signal.strength + '/100'],
@@ -109,7 +109,7 @@ export function PredictionPanel({
             />
             <Line
               dataKey="predicted_price"
-              name="Median"
+              name="Adjusted forecast"
               stroke="#2dd4bf"
               strokeWidth={2.5}
               isAnimationActive={false}
@@ -118,11 +118,32 @@ export function PredictionPanel({
         </ResponsiveContainer>
       </div>
       <p className="text-xs text-muted-foreground">
-        IST · The green line is the median. Blue lines show the historical spread. Beyond closing time the
-        horizontal axis represents elapsed scenario minutes only.
+        IST · The green line is the adjusted forecast. Blue lines show the adjusted spread. Beyond closing
+        time the horizontal axis represents elapsed scenario minutes only.
       </p>
       <div className="border-t pt-4 text-sm space-y-2">
         <h4 className="font-semibold">Walk-forward evaluation · {m.samples} windows</h4>
+        <div className="validation-strip">
+          <strong className={m.validated ? 'gain' : 'text-amber-300'}>
+            {m.validated ? 'Validation passed' : 'Paper signal held'}
+          </strong>
+          <span>
+            {m.validated
+              ? 'Lower MAE than unchanged prices and direction above 50%.'
+              : 'Requires 20 windows, lower MAE than unchanged prices and direction above 50%.'}
+          </span>
+          {m.raw_mae != null && (
+            <div>
+              Original median MAE {formatINR(m.raw_mae)} · Adjusted MAE {formatINR(m.mae!)} · Current weight{' '}
+              {Math.round(100 * (m.weight ?? 1))}%
+            </div>
+          )}
+          <div>{m.model_name}</div>
+          <small>
+            Time of day, short-term movement and volatility are used when they reduced past error by more than
+            2%. Each weight uses up to 24 earlier outcomes. The starting weight is 50%.
+          </small>
+        </div>
         {m.mae === null ? (
           <p>At least 20 test windows are needed to report accuracy.</p>
         ) : (
@@ -132,14 +153,14 @@ export function PredictionPanel({
         )}
         {m.baseline_mae != null && (
           <p className="hint">
-            Unchanged-price MAE {formatINR(m.baseline_mae)} · Actual close inside the historical range in{' '}
+            Unchanged-price MAE {formatINR(m.baseline_mae)} · Actual close inside the adjusted range in{' '}
             {m.coverage}% of test windows.
           </p>
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">
           Each historical test uses earlier examples only. The model compares RSI, the EMA spread, MACD
           histogram and recent returns over roughly one month of five-minute bars. Accuracy covers all tested
-          median directions, including cases without a paper signal.
+          directions, including cases without a paper signal.
         </p>
       </div>
     </div>

@@ -81,22 +81,34 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
   // Load alerts from localStorage
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    try {
-      const saved = JSON.parse(localStorage.getItem('stockprophet_price_alerts') || '[]');
-      if (Array.isArray(saved))
-        setAlerts(
-          saved.filter(
-            (x) =>
-              x &&
-              typeof x.symbol === 'string' &&
-              typeof x.note === 'string' &&
-              Number.isFinite(x.targetPrice) &&
-              x.targetPrice > 0,
-          ),
-        );
-    } catch (e) {
-      failed(true);
-    }
+    const load = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('stockprophet_price_alerts') || '[]');
+        if (Array.isArray(saved))
+          setAlerts(
+            saved.filter(
+              (x) =>
+                x &&
+                typeof x.symbol === 'string' &&
+                typeof x.note === 'string' &&
+                Number.isFinite(x.targetPrice) &&
+                x.targetPrice > 0,
+            ),
+          );
+      } catch (e) {
+        failed(true);
+      }
+    };
+    const listen = (e: StorageEvent) => {
+      if (e.key === 'stockprophet_price_alerts') load();
+    };
+    load();
+    window.addEventListener('sp-alerts', load);
+    window.addEventListener('storage', listen);
+    return () => {
+      window.removeEventListener('sp-alerts', load);
+      window.removeEventListener('storage', listen);
+    };
   }, []);
 
   // Update target default when symbol or price changes

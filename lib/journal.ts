@@ -14,6 +14,7 @@ export type Entry = {
   actual?: number;
   historical: boolean;
   signal: string;
+  model?: string;
 };
 export function capture(p: PredictionResponse): Entry {
   const anchor = Date.parse(p.as_of),
@@ -34,6 +35,7 @@ export function capture(p: PredictionResponse): Entry {
     target,
     historical,
     signal: p.signal.direction,
+    model: p.metrics?.model_name?.startsWith('Adaptive') ? '3.1' : '3.0',
   };
 }
 export function settle(entries: Entry[], history: HistoryResponse, now: number) {
@@ -82,4 +84,20 @@ export function simulation(netSide: 1 | -1, start: number, close: number, bps: n
   )
     throw Error('Invalid simulation values');
   return round(qty * ((close - start) * netSide - ((close + start) * bps) / 10000));
+}
+
+// Group after applying time and horizon filters. Pending rows are not denominator entries.
+export function bySymbol(rows: Entry[]) {
+  const out = new Map<string, Entry[]>();
+  for (const r of rows) {
+    const group = out.get(r.symbol) ?? [];
+    group.push(r);
+    out.set(r.symbol, group);
+  }
+  return Array.from(out, ([symbol, list]) => {
+    const m = score(list);
+    const history = list.filter((r) => r.historical).length;
+    const skill = m.baseline && m.error != null ? round((1 - m.error / m.baseline) * 100) : null;
+    return { ...m, symbol, history, pending: list.length - history - m.n, skill };
+  }).sort((a, b) => b.n - a.n || a.symbol.localeCompare(b.symbol));
 }

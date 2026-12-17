@@ -79,3 +79,16 @@ export function ist(ms?: number) {
       }) + ' IST'
     : 'Time unavailable';
 }
+
+// Never send incomplete batch rows into price and percentage formatters.
+export function watchRows(value: unknown): StockSummary[] {
+  if (!Array.isArray(value)) throw Error('Invalid watchlist response');
+  return value.filter(
+    (q) =>
+      q &&
+      typeof q.symbol === 'string' &&
+      positive(q.current_price) &&
+      Number.isFinite(q.day_change) &&
+      Number.isFinite(q.day_change_pct),
+  );
+}

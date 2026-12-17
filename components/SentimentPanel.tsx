@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { SentimentResponse } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from './ui/card';
 import { Button } from './ui/button';
@@ -13,6 +14,8 @@ interface SentimentPanelProps {
 }
 
 export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanelProps) {
+  const [include, related] = useState(false);
+  const [days, period] = useState(14);
   if (loading) {
     return (
       <Card className="h-full flex items-center justify-center min-h-[300px]">
@@ -43,6 +46,9 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
     );
   }
 
+  const direct = sentiment.articles.filter((a) => a.match !== 'related');
+  const recent = sentiment.articles.filter((a) => Date.parse(a.published) >= Date.now() - days * 86400000);
+  const list = recent.filter((a) => include || a.match !== 'related');
   const getScoreColor = (score: number) => {
     if (score > 0.2) return 'text-green-500';
     if (score < -0.2) return 'text-red-500';
@@ -58,11 +64,11 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
               <Newspaper className="h-4 w-4" /> News Sentiment
             </CardTitle>
             <CardDescription>
-              Based on {sentiment.articles.length} matched headlines · {sentiment.feeds?.join(' + ')} ·
-              keyword scoring
+              {direct.length} direct headlines · 14-day score · {sentiment.feeds?.join(' + ')} · keyword
+              scoring
             </CardDescription>
           </div>
-          {sentiment.articles.length > 0 && (
+          {direct.length > 0 && (
             <div className="text-right">
               <div className={`text-2xl font-black ${getScoreColor(sentiment.overall_score)}`}>
                 {sentiment.overall_score > 0 ? '+' : ''}
@@ -76,7 +82,24 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
         </div>
       </CardHeader>
       <CardContent className="flex-1 overflow-y-auto max-h-[300px] pr-2 space-y-3">
-        {sentiment.articles.map((article, i) => (
+        <div className="filters">
+          <select aria-label="News period" value={days} onChange={(e) => period(+e.target.value)}>
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="14">Last 14 days</option>
+          </select>
+          <button className="action" onClick={onAnalyze}>
+            Refresh news
+          </button>
+        </div>
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={include} onChange={(e) => related(e.target.checked)} />
+          Include related coverage ({recent.filter((a) => a.match === 'related').length})
+        </label>
+        <p className="hint">
+          Only direct headline matches count towards the 14-day score. Filters change the list only.
+        </p>
+        {list.map((article, i) => (
           <div key={i} className="border-b last:border-0 pb-3 last:pb-0">
             <a href={article.url} target="_blank" rel="noopener noreferrer" className="group block">
               <h4 className="text-sm font-medium group-hover:text-primary transition-colors flex items-start justify-between gap-2">
@@ -86,7 +109,14 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
             </a>
             <div className="flex justify-between items-center mt-2">
               <span className="text-[10px] text-muted-foreground">
-                {article.source} • {new Date(article.published).toLocaleDateString()}
+                {article.match === 'related' ? 'Related · ' : ''}
+                {article.source} ·{' '}
+                {new Date(article.published).toLocaleDateString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
               </span>
               <span
                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getScoreColor(article.sentiment_score)} bg-muted`}
@@ -96,9 +126,9 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
             </div>
           </div>
         ))}
-        {sentiment.articles.length === 0 && (
+        {list.length === 0 && (
           <p className="text-sm text-muted-foreground text-center py-4">
-            No matching headlines in the available feeds (up to 14 days). Sentiment unavailable.
+            No matching headlines for this filter. Try a wider period or include related coverage.
           </p>
         )}
       </CardContent>

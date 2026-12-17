@@ -12,7 +12,7 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { formatINR, formatPercent } from '@/lib/utils';
-import { ist } from '@/lib/quote';
+import { ist, watchRows } from '@/lib/quote';
 import type { OHLCVBar, StockSummary, IndicatorData } from '@/lib/types';
 import { api } from '@/lib/api';
 import { candleStudy } from '@/lib/study';
@@ -75,7 +75,7 @@ export function WatchCard({
           signal: AbortSignal.timeout(14000),
         });
         if (!res.ok) throw Error();
-        const rows = await res.json();
+        const rows = watchRows(await res.json());
         if (live) {
           set(rows);
           error(!rows.length);

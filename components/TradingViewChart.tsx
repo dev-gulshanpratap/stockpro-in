@@ -17,12 +17,14 @@ import {
   IPriceLine,
 } from 'lightweight-charts';
 
+import { useDrawings } from './useDrawings';
 import { Skeleton } from './ui/skeleton';
 import { formatINR, formatNumber } from '@/lib/utils';
 import { CandlestickChart, ChartArea, Zap, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import type { OHLCVBar, IndicatorData } from '@/lib/types';
 
 interface TradingViewChartProps {
+  symbol: string;
   bars: OHLCVBar[];
   indicators: IndicatorData[];
   loading: boolean;
@@ -41,6 +43,7 @@ const PERIODS = ['1d', '5d', '1mo', '3mo', '1y', '5y'];
 const INTERVALS = ['1m', '5m', '15m', '1h', '1d'];
 
 export function TradingViewChart({
+  symbol,
   bars,
   indicators,
   loading,
@@ -54,6 +57,7 @@ export function TradingViewChart({
   dayChange,
   dayChangePct,
 }: TradingViewChartProps) {
+  const pen = useDrawings(symbol, interval);
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const rangeRef = useRef<ReturnType<ReturnType<IChartApi['timeScale']>['getVisibleLogicalRange']>>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -231,7 +235,12 @@ export function TradingViewChart({
       timeScale: {
         tickMarkFormatter: (t: number) =>
           interval === '1d'
-            ? null
+            ? new Date(t * 1000).toLocaleDateString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                day: 'numeric',
+                month: 'short',
+                ...(period === '5y' ? { year: '2-digit' } : {}),
+              })
             : new Date(t * 1000).toLocaleTimeString('en-IN', {
                 timeZone: 'Asia/Kolkata',
                 hour: '2-digit',
@@ -298,6 +307,7 @@ export function TradingViewChart({
 
     // Add Live LTP horizontal dotted price line
     const activeSeries = chartType === 'candles' ? candleSeriesRef.current : areaSeriesRef.current;
+    if (activeSeries) pen.attach(chart, activeSeries);
     if (activeSeries && currentPrice) {
       try {
         const isUp = dayChange !== undefined ? dayChange >= 0 : true;
@@ -416,7 +426,7 @@ export function TradingViewChart({
       areaSeriesRef.current = null;
       livePriceLineRef.current = null;
     };
-  }, [chartData, chartType, activeOverlays, indicators, interval, bars]);
+  }, [chartData, chartType, activeOverlays, indicators, interval, bars, pen.attach, period]);
 
   if (loading && (!bars || bars.length === 0)) {
     return <Skeleton className="w-full h-[460px] rounded-2xl" />;
@@ -478,6 +488,7 @@ export function TradingViewChart({
           >
             <RotateCcw size={15} />
           </button>
+          {pen.button}
           <button
             title="Expand chart"
             aria-label={large ? 'Exit full chart' : 'Expand chart'}
@@ -487,6 +498,7 @@ export function TradingViewChart({
           </button>
         </div>
       </div>
+      {pen.toolbar}
       <div className="ohlc">
         {hoveredData ? (
           <>
@@ -507,6 +519,7 @@ export function TradingViewChart({
       {/* TradingView Chart Canvas Container */}
       <div className="relative w-full chart-surface overflow-hidden">
         <div ref={chartContainerRef} className="w-full h-full" />
+        {pen.overlay}
         {!bars.length && (
           <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground text-center p-5">
             No candles for this range. Try another period or retry above.

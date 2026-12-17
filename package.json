@@ -1,6 +1,6 @@
 {
   "name": "stockprophet-india",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@radix-ui/react-slot": "^1.1.0",
     "@radix-ui/react-tabs": "^1.1.0",
+    "@supabase/auth-js": "2.120.1",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "lightweight-charts": "^5.2.1",
@@ -21,12 +22,14 @@
     "react-dom": "19.3.1",
     "react-is": "19.3.1",
     "recharts": "3.11.3",
-    "tailwind-merge": "^2.4.0"
+    "tailwind-merge": "^2.4.0",
+    "web-push": "4.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.14.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/web-push": "3.6.4",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",

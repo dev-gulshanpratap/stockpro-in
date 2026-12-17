@@ -38,7 +38,7 @@ export function TradeReportModal({
               minutes
             </p>
             <p>
-              Median {formatINR(last.predicted_price)} · Historical range (10th–90th percentiles){' '}
+              Adjusted forecast {formatINR(last.predicted_price)} · Adjusted range (10th–90th percentiles){' '}
               {formatINR(last.lower_bound)} – {formatINR(last.upper_bound)}
             </p>
             <p>

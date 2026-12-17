@@ -114,6 +114,9 @@ export interface PredictionSignal {
 export interface ModelMetrics {
   samples: number;
   matches: number;
+  raw_mae?: number | null;
+  weight?: number;
+  validated?: boolean;
   baseline_mae?: number | null;
   coverage?: number | null;
   mae: number | null;
@@ -137,6 +140,7 @@ export interface PredictionResponse {
 }
 
 export interface NewsArticle {
+  match?: 'direct' | 'related';
   title: string;
   source: string;
   url: string;
