@@ -1,7 +1,19 @@
-"use client";
+'use client';
 
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar, ReferenceLine, Cell } from "recharts";
-import type { IndicatorData } from "@/lib/types";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+  ReferenceLine,
+  Cell,
+} from 'recharts';
+import type { IndicatorData } from '@/lib/types';
 
 interface IndicatorPanelProps {
   indicators: IndicatorData[];
@@ -10,9 +22,9 @@ interface IndicatorPanelProps {
 export function IndicatorPanel({ indicators }: IndicatorPanelProps) {
   if (!indicators || indicators.length === 0) return null;
 
-  const data = indicators.map(ind => ({
+  const data = indicators.map((ind) => ({
     ...ind,
-    displayDate: new Date(ind.date).toLocaleString('en-IN', { month: 'short', day: 'numeric' })
+    displayDate: new Date(ind.date).toLocaleString('en-IN', { month: 'short', day: 'numeric' }),
   }));
 
   const CustomTooltip = ({ active, payload, label }: any) => {
@@ -40,7 +52,13 @@ export function IndicatorPanel({ indicators }: IndicatorPanelProps) {
           <LineChart data={data} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
             <XAxis dataKey="displayDate" hide />
-            <YAxis domain={[0, 100]} stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} />
+            <YAxis
+              domain={[0, 100]}
+              stroke="hsl(var(--muted-foreground))"
+              fontSize={10}
+              tickLine={false}
+              axisLine={false}
+            />
             <Tooltip content={<CustomTooltip />} />
             <ReferenceLine y={70} stroke="hsl(var(--destructive))" strokeDasharray="3 3" />
             <ReferenceLine y={30} stroke="hsl(var(--primary))" strokeDasharray="3 3" />
@@ -60,11 +78,28 @@ export function IndicatorPanel({ indicators }: IndicatorPanelProps) {
             <Tooltip content={<CustomTooltip />} />
             <Bar dataKey="macd_histogram" name="Histogram">
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={(entry.macd_histogram || 0) >= 0 ? '#22c55e' : '#ef4444'} />
+                <Cell
+                  key={`cell-${index}`}
+                  fill={(entry.macd_histogram || 0) >= 0 ? '#22c55e' : '#ef4444'}
+                />
               ))}
             </Bar>
-            <Line type="monotone" dataKey="macd" stroke="#3b82f6" strokeWidth={1.5} dot={false} name="MACD" />
-            <Line type="monotone" dataKey="macd_signal" stroke="#f97316" strokeWidth={1.5} dot={false} name="Signal" />
+            <Line
+              type="monotone"
+              dataKey="macd"
+              stroke="#3b82f6"
+              strokeWidth={1.5}
+              dot={false}
+              name="MACD"
+            />
+            <Line
+              type="monotone"
+              dataKey="macd_signal"
+              stroke="#f97316"
+              strokeWidth={1.5}
+              dot={false}
+              name="Signal"
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>

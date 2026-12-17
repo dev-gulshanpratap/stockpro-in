@@ -1,88 +1,46 @@
-# 📈 StockProphet India (stockpro-in)
+# StockProphet India web app
 
-> **AI-Powered NSE/BSE Trading Terminal & Institutional Quant Prediction Engine**  
-> Live Production URL: **[https://stockpro-in.vercel.app](https://stockpro-in.vercel.app)**
+Private proprietary trading research platform developed by Gulshan Pratap.
 
-![StockProphet India Banner](https://img.shields.io/badge/Status-Live%20in%20Production-success?style=for-the-badge)
-![Next.js](https://img.shields.io/badge/Next.js-14.2-black?style=for-the-badge&logo=next.js)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)
-![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel)
+Next.js 16, React 19, TypeScript, Tailwind, Lightweight Charts and Recharts 3. The app uses same-origin Next.js route handlers. The Python service is optional and has a different API contract. There is no external API base URL to set.
 
----
+## Reproduce locally
 
-## 🚀 Key Highlights & Features
+Use Node 24 with npm. The package engine requires Node 22.14 or newer. From this directory run the following commands.
 
-### 1. ⚡ Real-Time Upstox Market Feed & Tick Sync
-- Sub-second exchange quotes directly through **Upstox Market Quotes v2 API**.
-- Covers over **19,700+ NSE & BSE instruments** mapped via official ISIN reference lookup.
-- **TradingView Canvas Engine** with in-place candlestick tick updates, dynamic horizontal live price line (`⚡ LIVE`), and visual green/red HUD pulse.
-
-### 2. 🧠 Institutional Quant Prediction Engine V3 (14 Pillars)
-- **85%+ Win-Probability Confluence Gate**:
-  - Supertrend + Trend Template (EMA 9/21/50/200)
-  - Wyckoff Volume Spread Analysis (VSA)
-  - Smart Money Concepts (SMC) & Multi-candle reversal patterns
-  - India VIX Regime Filter (`^INDIAVIX`)
-  - Sector & Stock Relative Strength (RS Alpha vs NIFTY 50)
-  - Time-of-Day Session Liquidity Curve (ORB, Lunch Trap, Power Hour)
-  - Central Pivot Range (CPR) Day Predictor (Trending vs Sideways)
-  - True ATR Volatility Cones & 1:2 Risk-Reward Institutional Targets
-
-### 3. 📊 Interactive Terminal & Trading Tools
-- **Live Order Book Pressure Bar**: Real-time buyer vs seller volume dominance meter.
-- **52-Week High/Low Interactive Visual Range Slider**: Color gradient position indicator.
-- **Top 8 Blue-Chip Quick-Switch Chips**: 1-click access to Reliance, HDFC Bank, TCS, Infosys, ICICI Bank, SBI, Tata Motors, and ITC.
-- **Groww-Style Top Indices Bar**: Nifty 50, Sensex, Bank Nifty, FinNifty, Midcap.
-- **Multi-Timeframe Technical Speedometer Gauge & Matrix**: 5m, 15m, 1h, and Daily aggregate strength.
-
-### 4. 🧭 Advanced Trading Modules
-- **Market Radar**: Institutional Treemap Heatmap across 35 benchmark stocks & 7 sectors, real-time gainers/losers screeners.
-- **Options & PCR Insights**: Live Put-Call Ratio (PCR) flow, max pain levels, open interest analysis.
-- **Virtual Paper Trading**: Risk-free execution terminal with ₹1,00,000 virtual capital, position tracking, and live P&L.
-- **Instant Sharing & Reports**: 1-click direct WhatsApp & Telegram trade setups + printable institutional PDF research reports.
-- **Synthesized Audio Price Alerts**: Real-time breakout alerts powered by Web Audio API.
-
----
-
-## 🛠️ Architecture & Tech Stack
-
-- **Framework**: Next.js 14 (App Router)
-- **Language**: TypeScript (Strict typing)
-- **Styling**: Tailwind CSS, Radix UI, Lucide Icons
-- **Charting**: TradingView Lightweight Charts (`lightweight-charts` v5)
-- **Market Data**: Upstox Quotes API + Yahoo Finance Fallback
-- **Hosting**: 100% Serverless Edge Architecture on Vercel
-
----
-
-## 🏁 Getting Started Locally
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/dev-gulshanpratap/stockpro-in.git
-cd stockpro-in
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+npm start
 ```
 
-### 2. Install dependencies
-```bash
-npm install
-```
+For development use `npm run dev`. The build and dev scripts select webpack explicitly. Keep the lockfile and use `npm run build` on Vercel. The only optional secret is `UPSTOX_ACCESS_TOKEN`. The example contains no credentials.
 
-### 3. Set up environment variables
-Create a `.env.local` file:
-```env
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-UPSTOX_ACCESS_TOKEN=your_upstox_analytics_token
-```
+## How to read the data
 
-### 4. Run the development server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+- A quote comes from Upstox V3 when a mapped instrument, a valid server token and consistent prices are available. Yahoo Finance supplies fallback quotes, historical candles and news. Prices from different providers and timestamps can differ. An unavailable valuation is displayed as a dash.
+- The selected symbol is polled about three seconds after a completed request. A Live label requires an open weekday session, an Upstox quote timestamp within 15 seconds and a last trade within 60 seconds. Yahoo charts can be cached for 30 seconds. Cached fallback quotes, stale timestamps, failed updates, closed sessions and paused updates cannot authorize a paper fill.
+- Session status estimates regular weekday hours in IST. Special sessions and exchange holidays require a separate calendar. Alerts run in the open Terminal for the selected symbol. Browser sound permissions may limit playback.
+- The bundled directory is a small local search index. Yahoo search can return additional symbols. The heatmap covers a curated subset with available quotes. The optional command `node scripts/build-upstox-map.js` rebuilds the NSE mapping from the public [Upstox instruments list](https://upstox.com/developer/api-documentation/instruments/). Review changed keys and run tests before deploying.
+- The web forecast compares a completed five-minute bar with up to 30 earlier windows using RSI, EMA spread, MACD histogram and recent return. It needs at least 15 comparisons. The plotted median and 10th–90th percentiles summarize those windows. Direction agreement at 85/100 is only a simulation filter. A stale or out-of-session projection is marked historical.
+- Evaluation uses at most 60 disjoint historical target windows. Each fit only sees labels ending before its test anchor. At least 20 held-out windows are needed before MAE, RMSE and directional accuracy are shown. These metrics cover all tested median directions. Separate paper-trade performance is based on closed positions.
+- The simulated MACD backtest uses one year of daily bars, an initial ₹1,00,000, next-open entries and exits after a cross, and a final close for remaining shares. Costs apply on both sides. The drawdown uses daily marked equity. Sharpe uses daily returns, a zero risk-free rate and 252 periods. The buy-and-hold comparison uses first and last closes. Results can be affected by corporate actions and missing bars.
+- News sentiment uses keyword matching on filtered headlines. The option-chain view needs successful Upstox expiry and chain requests. The app shows an unavailable state when the chain cannot be validated.
 
----
+## API migration
 
-## 📜 Author & License
-Developed by **Gulshan Pratap** ([GitHub](https://github.com/dev-gulshanpratap)). Released for educational and quantitative research purposes.
+External callers of the original release should update their parsers. The UI already uses the new responses.
+
+| Route | Response or change |
+| --- | --- |
+| GET /api/health | Process status and version. Provider availability is checked on the relevant data route. |
+| GET /api/stocks/TCS.NS/summary | Quote fields include feed_source, quoted_at and traded_at. Times are Unix milliseconds. |
+| GET /api/stocks/TCS.NS/bundle?period=1y&interval=1d | Summary, price history and technical indicators. |
+| POST /api/predictions/TCS.NS?horizon_minutes=15 | Read trajectory, horizon_minutes, as_of and history_only. Remove dependencies on the old prediction_30hr field. Metrics can be null. |
+| GET /api/screeners | Read quotes, updated_at and ranked arrays. Coverage depends on the feed. |
+| GET /api/options?index=NIFTY%2050 | Read chain or null. A supported expiry can be specified as YYYY-MM-DD. |
+| POST /api/backtest/TCS.NS?cost_bps=10 | Costs range from 0 to 500 basis points per side. Read equity, trades, total_trades, max_drawdown_pct and sharpe_ratio. |
+
+Tests use deterministic data. Recheck live instrument mapping, feed latency, option-chain permissions and real deployment settings with newly issued credentials before relying on the connected features.

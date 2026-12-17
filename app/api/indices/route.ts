@@ -1,38 +1,23 @@
 import { NextResponse } from 'next/server';
-import { getMarketIndices } from '@/lib/yahoo-service';
-import { getUpstoxIndices } from '@/lib/upstox-service';
-
+import { MARKET_INDICES } from '@/lib/stocks-db';
+import { marketBatch } from '@/lib/upstox-service';
+import { getStockSummary } from '@/lib/yahoo-service';
+export const dynamic = 'force-dynamic';
 export async function GET() {
-  try {
-    const [yahooIndices, upstoxIndices] = await Promise.all([
-      getMarketIndices().catch(() => []),
-      getUpstoxIndices().catch(() => null),
-    ]);
-
-    if (!upstoxIndices || upstoxIndices.length === 0) {
-      return NextResponse.json(yahooIndices);
-    }
-
-    // Merge Upstox real-time prices into the indices list
-    const upstoxMap = new Map(upstoxIndices.map(item => [item.symbol, item]));
-
-    const merged = yahooIndices.map((idx: any) => {
-      const live = upstoxMap.get(idx.symbol);
-      if (live) {
-        return {
-          ...idx,
-          current_price: live.current_price,
-          previous_close: live.previous_close,
-          change: live.change,
-          change_pct: live.change_pct,
-          source: 'UPSTOX_LIVE',
-        };
-      }
-      return idx;
-    });
-
-    return NextResponse.json(merged);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to fetch indices' }, { status: 500 });
-  }
+  const live = await marketBatch(MARKET_INDICES.map((i) => i.symbol));
+  const rows = await Promise.all(
+    MARKET_INDICES.map(async (i) => {
+      const q = live.get(i.symbol) ?? (await getStockSummary(i.symbol).catch(() => null));
+      return q && !q.stale
+        ? {
+            ...i,
+            value: q.current_price,
+            change: q.day_change,
+            change_pct: q.day_change_pct,
+            source: q.feed_source,
+          }
+        : null;
+    }),
+  );
+  return NextResponse.json(rows.filter(Boolean));
 }

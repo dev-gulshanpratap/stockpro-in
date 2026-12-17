@@ -1,12 +1,22 @@
-"use client";
+'use client';
 
-import { useState, useMemo } from "react";
-import { ResponsiveContainer, ComposedChart, Area, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Line } from "recharts";
-import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
-import { Skeleton } from "./ui/skeleton";
-import { formatINR } from "@/lib/utils";
-import type { OHLCVBar, IndicatorData } from "@/lib/types";
+import { useState, useMemo } from 'react';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  Area,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Line,
+} from 'recharts';
+import { Button } from './ui/button';
+import { Badge } from './ui/badge';
+import { Skeleton } from './ui/skeleton';
+import { formatINR } from '@/lib/utils';
+import type { OHLCVBar, IndicatorData } from '@/lib/types';
 
 interface PriceChartProps {
   bars: OHLCVBar[];
@@ -18,28 +28,39 @@ interface PriceChartProps {
   onIntervalChange: (i: string) => void;
 }
 
-const PERIODS = ["1d", "5d", "1mo", "3mo", "1y", "5y"];
-const INTERVALS = ["1m", "5m", "15m", "1h", "1d"];
+const PERIODS = ['1d', '5d', '1mo', '3mo', '1y', '5y'];
+const INTERVALS = ['1m', '5m', '15m', '1h', '1d'];
 
-export function PriceChart({ bars, indicators, loading, period, interval, onPeriodChange, onIntervalChange }: PriceChartProps) {
+export function PriceChart({
+  bars,
+  indicators,
+  loading,
+  period,
+  interval,
+  onPeriodChange,
+  onIntervalChange,
+}: PriceChartProps) {
   const [activeOverlays, setActiveOverlays] = useState<string[]>([]);
 
   const toggleOverlay = (overlay: string) => {
-    setActiveOverlays(prev => prev.includes(overlay) ? prev.filter(o => o !== overlay) : [...prev, overlay]);
+    setActiveOverlays((prev) =>
+      prev.includes(overlay) ? prev.filter((o) => o !== overlay) : [...prev, overlay],
+    );
   };
 
   const data = useMemo(() => {
     if (!bars || !indicators) return [];
     return bars.map((bar, i) => {
-      const ind = indicators.find(ind => ind.date === bar.date) || {};
+      const ind = indicators.find((ind) => ind.date === bar.date) || {};
       return {
         ...bar,
         ...ind,
         displayDate: new Date(bar.date).toLocaleString('en-IN', {
-          month: 'short', day: 'numeric',
+          month: 'short',
+          day: 'numeric',
           hour: interval !== '1d' ? '2-digit' : undefined,
           minute: interval !== '1d' ? '2-digit' : undefined,
-        })
+        }),
       };
     });
   }, [bars, indicators, interval]);
@@ -54,14 +75,29 @@ export function PriceChart({ bars, indicators, loading, period, interval, onPeri
         <div className="bg-popover border border-border p-3 rounded-md shadow-lg text-sm">
           <p className="font-medium text-foreground mb-2">{label}</p>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-            <span className="text-muted-foreground">O: <span className="text-foreground">{formatINR(payload[0].payload.open)}</span></span>
-            <span className="text-muted-foreground">H: <span className="text-foreground">{formatINR(payload[0].payload.high)}</span></span>
-            <span className="text-muted-foreground">L: <span className="text-foreground">{formatINR(payload[0].payload.low)}</span></span>
-            <span className="text-muted-foreground">C: <span className="text-foreground">{formatINR(payload[0].payload.close)}</span></span>
-            <span className="col-span-2 text-muted-foreground">Vol: <span className="text-foreground">{payload[0].payload.volume.toLocaleString('en-IN')}</span></span>
-            {activeOverlays.map(overlay => {
+            <span className="text-muted-foreground">
+              O: <span className="text-foreground">{formatINR(payload[0].payload.open)}</span>
+            </span>
+            <span className="text-muted-foreground">
+              H: <span className="text-foreground">{formatINR(payload[0].payload.high)}</span>
+            </span>
+            <span className="text-muted-foreground">
+              L: <span className="text-foreground">{formatINR(payload[0].payload.low)}</span>
+            </span>
+            <span className="text-muted-foreground">
+              C: <span className="text-foreground">{formatINR(payload[0].payload.close)}</span>
+            </span>
+            <span className="col-span-2 text-muted-foreground">
+              Vol:{' '}
+              <span className="text-foreground">{payload[0].payload.volume.toLocaleString('en-IN')}</span>
+            </span>
+            {activeOverlays.map((overlay) => {
               const val = payload[0].payload[overlay];
-              return val ? <span key={overlay} className="col-span-2 text-muted-foreground">{overlay}: <span className="text-foreground">{formatINR(val)}</span></span> : null;
+              return val ? (
+                <span key={overlay} className="col-span-2 text-muted-foreground">
+                  {overlay}: <span className="text-foreground">{formatINR(val)}</span>
+                </span>
+              ) : null;
             })}
           </div>
         </div>
@@ -75,7 +111,7 @@ export function PriceChart({ bars, indicators, loading, period, interval, onPeri
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
           <div className="bg-muted p-1 rounded-md flex gap-1">
-            {PERIODS.map(p => (
+            {PERIODS.map((p) => (
               <button
                 key={p}
                 onClick={() => onPeriodChange(p)}
@@ -86,7 +122,7 @@ export function PriceChart({ bars, indicators, loading, period, interval, onPeri
             ))}
           </div>
           <div className="bg-muted p-1 rounded-md flex gap-1">
-            {INTERVALS.map(i => {
+            {INTERVALS.map((i) => {
               if ((period === '1y' || period === '5y') && i !== '1d') return null;
               return (
                 <button
@@ -101,10 +137,10 @@ export function PriceChart({ bars, indicators, loading, period, interval, onPeri
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {['sma_20', 'ema_9', 'vwap', 'supertrend'].map(overlay => (
+          {['sma_20', 'ema_9', 'vwap', 'supertrend'].map((overlay) => (
             <Badge
               key={overlay}
-              variant={activeOverlays.includes(overlay) ? "default" : "outline"}
+              variant={activeOverlays.includes(overlay) ? 'default' : 'outline'}
               className="cursor-pointer text-[10px] uppercase"
               onClick={() => toggleOverlay(overlay)}
             >
@@ -124,19 +160,77 @@ export function PriceChart({ bars, indicators, loading, period, interval, onPeri
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="displayDate" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} minTickGap={30} />
-            <YAxis yAxisId="price" domain={['auto', 'auto']} stroke="hsl(var(--muted-foreground))" fontSize={12} tickFormatter={(v) => `₹${v}`} tickLine={false} axisLine={false} />
+            <XAxis
+              dataKey="displayDate"
+              stroke="hsl(var(--muted-foreground))"
+              fontSize={12}
+              tickLine={false}
+              minTickGap={30}
+            />
+            <YAxis
+              yAxisId="price"
+              domain={['auto', 'auto']}
+              stroke="hsl(var(--muted-foreground))"
+              fontSize={12}
+              tickFormatter={(v) => `₹${v}`}
+              tickLine={false}
+              axisLine={false}
+            />
             <YAxis yAxisId="volume" orientation="right" domain={[0, 'dataMax * 4']} hide />
             <Tooltip content={<CustomTooltip />} />
-            
+
             <Bar yAxisId="volume" dataKey="volume" fill="hsl(var(--muted-foreground))" opacity={0.3} />
-            
-            <Area yAxisId="price" type="monotone" dataKey="close" stroke="#3b82f6" fillOpacity={1} fill="url(#colorClose)" strokeWidth={2} />
-            
-            {activeOverlays.includes('sma_20') && <Line yAxisId="price" type="monotone" dataKey="sma_20" stroke="#fbbf24" strokeWidth={1.5} dot={false} />}
-            {activeOverlays.includes('ema_9') && <Line yAxisId="price" type="monotone" dataKey="ema_9" stroke="#a855f7" strokeWidth={1.5} dot={false} />}
-            {activeOverlays.includes('vwap') && <Line yAxisId="price" type="monotone" dataKey="vwap" stroke="#ec4899" strokeWidth={1.5} dot={false} />}
-            {activeOverlays.includes('supertrend') && <Line yAxisId="price" type="stepAfter" dataKey="supertrend" stroke="#22c55e" strokeWidth={1.5} dot={false} />}
+
+            <Area
+              yAxisId="price"
+              type="monotone"
+              dataKey="close"
+              stroke="#3b82f6"
+              fillOpacity={1}
+              fill="url(#colorClose)"
+              strokeWidth={2}
+            />
+
+            {activeOverlays.includes('sma_20') && (
+              <Line
+                yAxisId="price"
+                type="monotone"
+                dataKey="sma_20"
+                stroke="#fbbf24"
+                strokeWidth={1.5}
+                dot={false}
+              />
+            )}
+            {activeOverlays.includes('ema_9') && (
+              <Line
+                yAxisId="price"
+                type="monotone"
+                dataKey="ema_9"
+                stroke="#a855f7"
+                strokeWidth={1.5}
+                dot={false}
+              />
+            )}
+            {activeOverlays.includes('vwap') && (
+              <Line
+                yAxisId="price"
+                type="monotone"
+                dataKey="vwap"
+                stroke="#ec4899"
+                strokeWidth={1.5}
+                dot={false}
+              />
+            )}
+            {activeOverlays.includes('supertrend') && (
+              <Line
+                yAxisId="price"
+                type="stepAfter"
+                dataKey="supertrend"
+                stroke="#22c55e"
+                strokeWidth={1.5}
+                dot={false}
+              />
+            )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

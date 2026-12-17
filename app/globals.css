@@ -72,3 +72,47 @@
     @apply bg-background text-foreground;
   }
 }
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border bg-card p-3 sm:p-5 shadow-sm;
+  }
+}
+:root,
+.dark {
+  --background: 220 51% 7%;
+  --card: 219 42% 11%;
+  --popover: 218 44% 12%;
+  --border: 218 27% 21%;
+  --muted-foreground: 215 22% 72%;
+  --ring: 170 65% 58%;
+}
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+@media print {
+  body:has(#print-report) * {
+    visibility: hidden;
+  }
+  body:has(#print-report) #print-report,
+  body:has(#print-report) #print-report * {
+    visibility: visible;
+    color: black;
+  }
+  #print-report {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-height: none;
+    background: white;
+    border: none;
+    overflow: visible;
+  }
+}

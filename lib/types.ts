@@ -22,8 +22,13 @@ export interface StockSummary {
   open_price: number;
   day_high: number;
   day_low: number;
-  market_status: string;  // "open" | "closed" | "pre-market"
+  market_status: string; // "open" | "closed" | "pre-market"
   feed_source?: string;
+  quoted_at?: number;
+  traded_at?: number;
+  stale?: boolean;
+  bid_qty?: number;
+  ask_qty?: number;
 }
 
 export interface OHLCVBar {
@@ -82,7 +87,7 @@ export interface PricePoint {
 }
 
 export interface PredictionSignal {
-  direction: string;  // "BULLISH" | "BEARISH" | "NEUTRAL"
+  direction: string; // "BULLISH" | "BEARISH" | "NEUTRAL"
   strength: number;
   confidence: number;
   support_level: number;
@@ -105,17 +110,21 @@ export interface PredictionSignal {
 }
 
 export interface ModelMetrics {
-  mae: number;
-  rmse: number;
-  directional_accuracy: number;
+  samples: number;
+  matches: number;
+  mae: number | null;
+  rmse: number | null;
+  directional_accuracy: number | null;
   model_name: string;
 }
 
 export interface PredictionResponse {
   symbol: string;
   current_price: number;
-  prediction_15min: PricePoint;
-  prediction_30hr: PricePoint[];
+  horizon_minutes: number;
+  as_of: string;
+  history_only: boolean;
+  trajectory: PricePoint[];
   signal: PredictionSignal;
   metrics: ModelMetrics;
   analysis_summary: string;
@@ -143,9 +152,11 @@ export interface BacktestResult {
   strategy_return_pct: number;
   buyhold_return_pct: number;
   max_drawdown_pct: number;
-  sharpe_ratio: number;
+  sharpe_ratio: number | null;
+  cost_bps: number;
+  equity: { date: string; value: number }[];
   total_trades: number;
   winning_trades: number;
   losing_trades: number;
-  trades: any[];
+  trades: { date: string; type: 'BUY' | 'SELL'; price: number; shares: number; profit?: number }[];
 }

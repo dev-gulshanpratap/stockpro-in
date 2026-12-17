@@ -1,12 +1,12 @@
-import type { 
-  SearchResult, 
-  StockSummary, 
-  HistoryResponse, 
-  IndicatorResponse, 
+import type {
+  SearchResult,
+  StockSummary,
+  HistoryResponse,
+  IndicatorResponse,
   StockBundleResponse,
-  PredictionResponse, 
-  SentimentResponse, 
-  BacktestResult 
+  PredictionResponse,
+  SentimentResponse,
+  BacktestResult,
 } from './types';
 
 const BASE = '';
@@ -43,15 +43,17 @@ async function fetchAPI<T>(url: string, opts?: FetchOptions): Promise<T> {
 
   const requestPromise = (async () => {
     try {
-      const res = await fetch(`${BASE}${url}`, { 
-        ...opts, 
-        headers: { 'Content-Type': 'application/json', ...opts?.headers } 
+      const res = await fetch(`${BASE}${url}`, {
+        ...opts,
+        signal: opts?.signal ?? AbortSignal.timeout(18000),
+        headers: { 'Content-Type': 'application/json', ...opts?.headers },
       });
       if (!res.ok) throw new Error(`API Error: ${res.status}`);
       const data = await res.json();
 
       // Store in client cache
       if (method === 'GET' && ttlMs > 0) {
+        if (clientCache.size >= 100) clientCache.delete(clientCache.keys().next().value!);
         clientCache.set(url, {
           data,
           expires: Date.now() + ttlMs,
@@ -74,38 +76,54 @@ async function fetchAPI<T>(url: string, opts?: FetchOptions): Promise<T> {
 export const api = {
   // Ultra-fast single-call bundle endpoint (Summary + History + Indicators)
   getStockBundle: (ticker: string, period = '1y', interval = '1d') =>
-    fetchAPI<StockBundleResponse>(`/api/stocks/${encodeURIComponent(ticker)}/bundle?period=${period}&interval=${interval}`, { ttlMs: 15000 }),
+    fetchAPI<StockBundleResponse>(
+      `/api/stocks/${encodeURIComponent(ticker)}/bundle?period=${period}&interval=${interval}`,
+      { ttlMs: 0, cache: 'no-store' },
+    ),
 
-  searchStocks: (q: string) => 
+  searchStocks: (q: string) =>
     fetchAPI<SearchResult[]>(`/api/stocks/search?q=${encodeURIComponent(q)}`, { ttlMs: 300000 }),
 
-  getSummary: (ticker: string) => 
-    fetchAPI<StockSummary>(`/api/stocks/${encodeURIComponent(ticker)}/summary`, { ttlMs: 1500 }),
+  getSummary: (ticker: string) =>
+    fetchAPI<StockSummary>(`/api/stocks/${encodeURIComponent(ticker)}/summary`, {
+      ttlMs: 0,
+      cache: 'no-store',
+    }),
 
-  getHistory: (ticker: string, period = '1y', interval = '1d') => 
-    fetchAPI<HistoryResponse>(`/api/stocks/${encodeURIComponent(ticker)}/history?period=${period}&interval=${interval}`, { ttlMs: 60000 }),
+  getHistory: (ticker: string, period = '1y', interval = '1d') =>
+    fetchAPI<HistoryResponse>(
+      `/api/stocks/${encodeURIComponent(ticker)}/history?period=${period}&interval=${interval}`,
+      { ttlMs: 60000 },
+    ),
 
-  getIndicators: (ticker: string, period = '1y', interval = '1d') => 
-    fetchAPI<IndicatorResponse>(`/api/stocks/${encodeURIComponent(ticker)}/indicators?period=${period}&interval=${interval}`, { ttlMs: 60000 }),
+  getIndicators: (ticker: string, period = '1y', interval = '1d') =>
+    fetchAPI<IndicatorResponse>(
+      `/api/stocks/${encodeURIComponent(ticker)}/indicators?period=${period}&interval=${interval}`,
+      { ttlMs: 60000 },
+    ),
 
-  getIndices: () =>
-    fetchAPI<any[]>(`/api/indices`, { ttlMs: 2000 }),
+  getIndices: () => fetchAPI<any[]>(`/api/indices`, { ttlMs: 2000 }),
 
-  getPrediction: (ticker: string, horizonMinutes = 120) => 
-    fetchAPI<PredictionResponse>(`/api/predictions/${encodeURIComponent(ticker)}?horizon_minutes=${horizonMinutes}`, { method: 'POST', ttlMs: 120000 }),
+  getPrediction: (ticker: string, horizonMinutes = 120) =>
+    fetchAPI<PredictionResponse>(
+      `/api/predictions/${encodeURIComponent(ticker)}?horizon_minutes=${horizonMinutes}`,
+      { method: 'POST', ttlMs: 120000 },
+    ),
 
-  getSentiment: (ticker: string) => 
+  getSentiment: (ticker: string) =>
     fetchAPI<SentimentResponse>(`/api/sentiment/${encodeURIComponent(ticker)}`, { ttlMs: 300000 }),
 
-  runBacktest: (ticker: string) => 
-    fetchAPI<BacktestResult>(`/api/backtest/${encodeURIComponent(ticker)}`, { method: 'POST', body: '{}', ttlMs: 0 }),
+  runBacktest: (ticker: string, cost = 0) =>
+    fetchAPI<BacktestResult>(`/api/backtest/${encodeURIComponent(ticker)}?cost_bps=${cost}`, {
+      method: 'POST',
+      body: '{}',
+      ttlMs: 0,
+    }),
 
-  getSectors: () => 
-    fetchAPI<string[]>(`/api/sectors`, { ttlMs: 600000 }),
+  getSectors: () => fetchAPI<string[]>(`/api/sectors`, { ttlMs: 600000 }),
 
-  getSectorStocks: (sector: string) => 
+  getSectorStocks: (sector: string) =>
     fetchAPI<SearchResult[]>(`/api/sectors/${encodeURIComponent(sector)}`, { ttlMs: 600000 }),
 
-  getStockCount: () => 
-    fetchAPI<{ total: number; sectors: number }>(`/api/stocks/count`, { ttlMs: 600000 }),
+  getStockCount: () => fetchAPI<{ total: number; sectors: number }>(`/api/stocks/count`, { ttlMs: 600000 }),
 };

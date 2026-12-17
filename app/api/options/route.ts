@@ -1,55 +1,35 @@
 import { NextResponse } from 'next/server';
-import { getStockSummary } from '@/lib/yahoo-service';
-
-export async function GET() {
-  try {
-    const [niftySummary, bankniftySummary] = await Promise.all([
-      getStockSummary('^NSEI').catch(() => null),
-      getStockSummary('^NSEBANK').catch(() => null),
-    ]);
-
-    const niftyPrice = niftySummary?.current_price || 23440;
-    const bankniftyPrice = bankniftySummary?.current_price || 55000;
-
-    // Nearest 50 strike for Nifty
-    const niftyAtm = Math.round(niftyPrice / 50) * 50;
-    // Nearest 100 strike for Bank Nifty
-    const bankniftyAtm = Math.round(bankniftyPrice / 100) * 100;
-
-    // Realistic PCR & Max pain calculation based on momentum
-    const niftyChg = niftySummary?.day_change_pct || 0;
-    const bankChg = bankniftySummary?.day_change_pct || 0;
-
-    const niftyPcr = Math.round((1.05 + (niftyChg * 0.08)) * 100) / 100;
-    const bankniftyPcr = Math.round((1.02 + (bankChg * 0.07)) * 100) / 100;
-
-    const niftyBias = niftyPcr > 1.1 ? 'BULLISH (Put Writing High)' : niftyPcr < 0.9 ? 'BEARISH (Call Writing Heavy)' : 'NEUTRAL (Rangebound)';
-    const bankniftyBias = bankniftyPcr > 1.1 ? 'BULLISH (Strong Support)' : bankniftyPcr < 0.9 ? 'BEARISH (Resistance Strong)' : 'NEUTRAL (Consolidation)';
-
-    return NextResponse.json({
-      nifty: {
-        symbol: 'NIFTY 50',
-        current_price: niftyPrice,
-        atm_strike: niftyAtm,
-        max_pain: niftyAtm - (niftyChg > 0 ? 50 : 0),
-        pcr: Math.max(0.65, Math.min(1.6, niftyPcr)),
-        sentiment: niftyBias,
-        support_strike: niftyAtm - 200,
-        resistance_strike: niftyAtm + 200,
-      },
-      banknifty: {
-        symbol: 'BANK NIFTY',
-        current_price: bankniftyPrice,
-        atm_strike: bankniftyAtm,
-        max_pain: bankniftyAtm - (bankChg > 0 ? 100 : 0),
-        pcr: Math.max(0.65, Math.min(1.6, bankniftyPcr)),
-        sentiment: bankniftyBias,
-        support_strike: bankniftyAtm - 500,
-        resistance_strike: bankniftyAtm + 500,
-      },
-      updated_at: new Date().toISOString(),
-    });
-  } catch (err: any) {
-    return NextResponse.json({ error: 'Failed to compute options data' }, { status: 500 });
+import { upstoxData } from '@/lib/upstox-service';
+import { optionSummary } from '@/lib/options';
+export const dynamic = 'force-dynamic';
+const indices = { 'NIFTY 50': 'NSE_INDEX|Nifty 50', 'BANK NIFTY': 'NSE_INDEX|Nifty Bank' };
+const expiries = new Map<string, { dates: string[]; until: number }>();
+async function getChain(symbol: string, key: string, requested: string | null) {
+  const local = new Date(Date.now() + 19800000);
+  const today = local.toISOString().slice(0, 10);
+  const afterHours = local.getUTCHours() * 60 + local.getUTCMinutes() >= 930;
+  let calendar = expiries.get(key);
+  if (!calendar || Date.now() > calendar.until) {
+    const contracts = await upstoxData('v2/option/contract', { instrument_key: key });
+    if (!Array.isArray(contracts)) return null;
+    const dates = Array.from(
+      new Set<string>(contracts.map((c) => c.expiry).filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(e))),
+    ).sort();
+    calendar = { dates, until: Date.now() + 900000 };
+    expiries.set(key, calendar);
   }
+  const dates = calendar.dates.filter((x) => x > today || (x === today && !afterHours)).slice(0, 6);
+  const expiry = requested || dates[0];
+  if (!expiry || !dates.includes(expiry)) return null;
+  const data = await upstoxData('v2/option/chain', { instrument_key: key, expiry_date: expiry });
+  const chain = optionSummary(symbol, key, expiry, data);
+  return chain ? { ...chain, dates } : null;
+}
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams;
+  const name = params.get('index') || 'NIFTY 50';
+  if (name !== 'NIFTY 50' && name !== 'BANK NIFTY')
+    return NextResponse.json({ error: 'Unsupported index' }, { status: 400 });
+  const chain = await getChain(name, indices[name], params.get('expiry'));
+  return NextResponse.json({ chain });
 }

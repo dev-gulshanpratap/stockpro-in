@@ -1,60 +1,49 @@
-const https = require('https');
-const zlib = require('zlib');
-const fs = require('fs');
-const path = require('path');
+// Optional maintenance command. It is never executed during install or build.
+const { gunzipSync } = require('node:zlib');
+const { writeFile, rename } = require('node:fs/promises');
+const path = require('node:path');
 
-console.log('Downloading Upstox instruments...');
-const req = https.get({
-  hostname: 'assets.upstox.com',
-  path: '/market-quote/instruments/exchange/NSE.csv.gz',
-  headers: { 'User-Agent': 'Mozilla/5.0' }
-}, (res) => {
-  if (res.statusCode !== 200) {
-    console.error('Download failed, status:', res.statusCode);
-    process.exit(1);
+function instruments(rows) {
+  if (!Array.isArray(rows)) throw Error('Invalid instrument list');
+  const map = {
+    '^NSEI': 'NSE_INDEX|Nifty 50',
+    '^NSEBANK': 'NSE_INDEX|Nifty Bank',
+    'NIFTY_FIN_SERVICE.NS': 'NSE_INDEX|Nifty Fin Service',
+  };
+  const ambiguous = new Set();
+  for (const item of rows) {
+    if (
+      item?.segment !== 'NSE_EQ' ||
+      !/^NSE_EQ\|[A-Z0-9]+$/.test(item.instrument_key) ||
+      !item.trading_symbol ||
+      !/^[A-Z0-9&_.-]{1,45}$/.test(item.trading_symbol)
+    )
+      continue;
+    const sym = item.trading_symbol + '.NS';
+    if (map[sym] && map[sym] !== item.instrument_key) ambiguous.add(sym);
+    map[sym] = item.instrument_key;
   }
-
-  const gunzip = zlib.createGunzip();
-  let csvData = '';
-  res.pipe(gunzip);
-
-  gunzip.on('data', (chunk) => {
-    csvData += chunk.toString();
+  for (const sym of ambiguous) delete map[sym];
+  return map;
+}
+async function refresh() {
+  const res = await fetch('https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz', {
+    signal: AbortSignal.timeout(45000),
   });
-
-  gunzip.on('end', () => {
-    const lines = csvData.split('\n');
-    console.log('Parsing', lines.length, 'lines...');
-    
-    const symbolMap = {
-      '^NSEI': 'NSE_INDEX|Nifty 50',
-      '^NSEBANK': 'NSE_INDEX|Nifty Bank',
-      'NIFTY 50': 'NSE_INDEX|Nifty 50',
-      'BANK NIFTY': 'NSE_INDEX|Nifty Bank',
-      'NIFTY_FIN_SERVICE.NS': 'NSE_INDEX|Nifty Fin Service',
-      '^NSEMDCP50': 'NSE_INDEX|NIFTY MID SELECT',
-    };
-
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line) continue;
-      const parts = line.split(',').map(s => s.replace(/^"|"$/g, ''));
-      if (parts.length >= 12 && parts[11] === 'NSE_EQ') {
-        const key = parts[0];
-        const sym = parts[2];
-        if (key && sym) {
-          symbolMap[sym] = key;
-          symbolMap[sym + '.NS'] = key;
-        }
-      }
-    }
-
-    const outPath = path.join(__dirname, '..', 'lib', 'upstox-map.json');
-    fs.writeFileSync(outPath, JSON.stringify(symbolMap, null, 2));
-    console.log('Successfully saved upstox-map.json with entries:', Object.keys(symbolMap).length);
+  if (!res.ok) throw Error('Instrument download failed. Existing file kept.');
+  const raw = Buffer.from(await res.arrayBuffer());
+  const rows = JSON.parse((raw[0] === 31 && raw[1] === 139 ? gunzipSync(raw) : raw).toString('utf8'));
+  const map = instruments(rows);
+  if (Object.keys(map).length < 1000 || !map['TCS.NS'] || !map['RELIANCE.NS'])
+    throw Error('Incomplete instrument list. Existing file kept.');
+  const dest = path.join(__dirname, '../lib/upstox-map.json');
+  await writeFile(dest + '.tmp', JSON.stringify(map, null, 2) + '\n');
+  await rename(dest + '.tmp', dest);
+  console.log('Updated', Object.keys(map).length, 'instrument keys');
+}
+if (require.main === module)
+  refresh().catch((e) => {
+    console.error(e.message);
+    process.exitCode = 1;
   });
-});
-
-req.on('error', (err) => {
-  console.error('Request error:', err);
-});
+module.exports = { instruments };

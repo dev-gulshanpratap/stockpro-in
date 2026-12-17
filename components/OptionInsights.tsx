@@ -1,89 +1,127 @@
 'use client';
-
 import { useState, useEffect } from 'react';
-import { Card, CardContent } from './ui/card';
-import { Badge } from './ui/badge';
+import type { ChainSummary } from '@/lib/options';
+import { ist } from '@/lib/quote';
 import { formatINR } from '@/lib/utils';
-import { Layers, ShieldAlert, ArrowUpRight, ArrowDownRight, Compass } from 'lucide-react';
-
-interface IndexOptionData {
-  symbol: string;
-  current_price: number;
-  atm_strike: number;
-  max_pain: number;
-  pcr: number;
-  sentiment: string;
-  support_strike: number;
-  resistance_strike: number;
-}
-
 export function OptionInsights() {
-  const [data, setData] = useState<{ nifty: IndexOptionData; banknifty: IndexOptionData } | null>(null);
-
+  const [index, setIndex] = useState('NIFTY 50');
+  const [expiry, setExpiry] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<(ChainSummary & { dates: string[] }) | null>();
   useEffect(() => {
-    fetch('/api/options')
-      .then(res => res.json())
-      .then(d => setData(d))
-      .catch(e => console.error('Failed to load options insights', e));
-  }, []);
-
-  if (!data || !data.nifty || !data.banknifty) {
-    return null;
-  }
-
+    let active = true;
+    setData(undefined);
+    fetch('/api/options?' + new URLSearchParams({ index, expiry }), {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(13000),
+    })
+      .then((r) => r.json())
+      .then((x) => {
+        if (active) setData(x.chain ?? null);
+      })
+      .catch(() => {
+        if (active) setData(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [index, expiry, attempt]);
+  const view = data?.symbol === index && (!expiry || expiry === data.expiry) ? data : null;
   return (
-    <div className="mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-      {[data.nifty, data.banknifty].map(item => {
-        const isBullish = item.pcr >= 1.0;
-        return (
-          <div
-            key={item.symbol}
-            className="p-4 rounded-2xl bg-gradient-to-br from-card via-card/90 to-secondary/30 border border-border/70 shadow-sm"
+    <div className="panel space-y-4">
+      <div className="flex flex-wrap items-center gap-3 justify-between">
+        <h3 className="font-bold">Index option chain</h3>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <select
+            className="rounded-lg p-2 bg-secondary"
+            aria-label="Index"
+            value={index}
+            onChange={(e) => {
+              setIndex(e.target.value);
+              setExpiry('');
+            }}
           >
-            <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-border/40">
-              <div className="flex items-center gap-2">
-                <Compass className="h-4 w-4 text-primary" />
-                <span className="font-bold text-sm tracking-tight">{item.symbol} Options & PCR</span>
-              </div>
-              <Badge
-                className={`text-[11px] font-bold uppercase px-2 py-0.5 ${
-                  isBullish ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                }`}
+            <option>NIFTY 50</option>
+            <option>BANK NIFTY</option>
+          </select>
+          {view && (
+            <label>
+              Expiry{' '}
+              <select
+                className="rounded-lg p-2 bg-secondary"
+                value={view.expiry}
+                onChange={(e) => setExpiry(e.target.value)}
               >
-                {item.sentiment}
-              </Badge>
+                {view.dates.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            className="text-teal-300"
+            onClick={() => {
+              if (!view) setExpiry('');
+              setAttempt((t) => t + 1);
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+      </div>
+      {view ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Upstox · Retrieved {ist(view.asOf)} · Spot {formatINR(view.spot)}
+          </p>
+          <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              ['Put / call OI', view.pcr],
+              ['Max pain', view.maxPain],
+              ['Peak put OI strike', view.putPeak],
+              ['Peak call OI strike', view.callPeak],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-secondary/40 p-3">
+                <dt className="text-xs text-muted-foreground">{k}</dt>
+                <dd className="font-semibold">{v ?? '—'}</dd>
+              </div>
+            ))}
+          </dl>
+          <details>
+            <summary className="cursor-pointer">View strikes and deltas</summary>
+            <div className="max-h-72 overflow-auto">
+              <table className="w-full text-right text-sm whitespace-nowrap">
+                <thead className="sticky top-0 bg-card">
+                  <tr>
+                    {['Call Δ', 'Call OI', 'Strike', 'Put OI', 'Put Δ'].map((x) => (
+                      <th className="p-2" key={x}>
+                        {x}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.rows.map((r) => (
+                    <tr className="border-t" key={r.strike}>
+                      {[r.callDelta, r.calls, r.strike, r.puts, r.putDelta].map((n, i) => (
+                        <td key={i} className="p-2">
+                          {n ?? '—'}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="p-2 rounded-xl bg-background/50 border border-border/30">
-                <span className="text-[10px] text-muted-foreground uppercase font-bold block">Put-Call Ratio (PCR)</span>
-                <span className={`text-lg font-black block mt-0.5 font-mono ${isBullish ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {item.pcr.toFixed(2)}
-                </span>
-                <span className="text-[9px] text-muted-foreground block">
-                  {item.pcr >= 1.2 ? 'Heavy Put Writing (Strong Base)' : item.pcr <= 0.8 ? 'Heavy Call Writing (Resistance)' : 'Balanced'}
-                </span>
-              </div>
-
-              <div className="p-2 rounded-xl bg-background/50 border border-border/30">
-                <span className="text-[10px] text-muted-foreground uppercase font-bold block">Max Pain Level</span>
-                <span className="text-lg font-black text-amber-400 block mt-0.5 font-mono">
-                  {item.max_pain.toLocaleString('en-IN')}
-                </span>
-                <span className="text-[9px] text-muted-foreground block">Target Strike on Expiry</span>
-              </div>
-
-              <div className="p-2 rounded-xl bg-background/50 border border-border/30">
-                <span className="text-[10px] text-muted-foreground uppercase font-bold block">Key Option Range</span>
-                <span className="text-xs font-bold text-foreground block mt-1 font-mono">
-                  {item.support_strike} - {item.resistance_strike}
-                </span>
-                <span className="text-[9px] text-muted-foreground block">Major OI Support/Resistance</span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
+          </details>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {data === undefined
+            ? 'Checking available expiries…'
+            : 'Option chain unavailable. A valid Upstox connection and complete open interest data are required.'}
+        </p>
+      )}
     </div>
   );
 }

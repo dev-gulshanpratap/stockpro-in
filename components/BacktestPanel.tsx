@@ -1,18 +1,52 @@
-"use client";
-
-import { BacktestResult } from "@/lib/types";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "./ui/card";
-import { Button } from "./ui/button";
-import { Loader2, History, TrendingUp, TrendingDown } from "lucide-react";
-import { formatPercent } from "@/lib/utils";
+'use client';
+import { useState } from 'react';
+function saveCsv(rows: (string | number)[][], file: string) {
+  const url = URL.createObjectURL(
+    new Blob([rows.map((r) => r.join(',')).join('\r\n')], { type: 'text/csv' }),
+  );
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+import { BacktestResult } from '@/lib/types';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from './ui/card';
+import { Button } from './ui/button';
+import { Loader2, History, TrendingUp, TrendingDown } from 'lucide-react';
+import { formatPercent } from '@/lib/utils';
 
 interface BacktestPanelProps {
   backtest: BacktestResult | null;
   loading: boolean;
-  onRun: () => void;
+  onRun: (cost: number) => void;
 }
 
 export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) {
+  const [cost, setCost] = useState('0');
+  const controls = (
+    <div className="flex flex-wrap gap-3 items-end">
+      <label className="text-xs text-muted-foreground">
+        Cost per side (bps)
+        <input
+          type="number"
+          min="0"
+          max="500"
+          step="any"
+          value={cost}
+          className="block mt-1 w-28 rounded-lg bg-secondary p-2 text-foreground"
+          onChange={(e) => setCost(e.target.value)}
+        />
+      </label>
+      <Button
+        disabled={!cost || !Number.isFinite(+cost) || +cost < 0 || +cost > 500}
+        onClick={() => onRun(+cost)}
+        size="sm"
+      >
+        Run backtest
+      </Button>
+    </div>
+  );
   if (loading) {
     return (
       <Card className="h-full flex items-center justify-center min-h-[300px]">
@@ -31,9 +65,12 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
           <History className="h-12 w-12 text-muted-foreground opacity-50" />
           <div>
             <h3 className="font-semibold mb-1">Strategy Backtest</h3>
-            <p className="text-xs text-muted-foreground mb-4 max-w-[250px]">Simulate the AI strategy on historical data to evaluate performance.</p>
+            <p className="text-xs text-muted-foreground mb-4 max-w-[250px]">
+              Test MACD crossovers on one year of daily bars. Include estimated costs and slippage per fill.
+              10 bps = 0.10%.
+            </p>
           </div>
-          <Button onClick={onRun} variant="outline" size="sm">Run Backtest</Button>
+          {controls}
         </div>
       </Card>
     );
@@ -44,27 +81,36 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
   return (
     <Card className="h-full flex flex-col">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base flex items-center gap-2"><History className="h-4 w-4"/> Backtest Results (1Y)</CardTitle>
-        <CardDescription>AI Strategy vs Buy & Hold</CardDescription>
+        <CardTitle className="text-base flex items-center gap-2">
+          <History className="h-4 w-4" /> Backtest Results (1Y)
+        </CardTitle>
+        <CardDescription>
+          MACD crossovers vs buy &amp; hold · {backtest.cost_bps} bps per side
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        
         <div className="grid grid-cols-2 gap-4">
           <div className="p-3 bg-muted/50 rounded-lg border">
             <p className="text-xs text-muted-foreground mb-1">Strategy Return</p>
-            <p className={`text-xl font-bold ${backtest.strategy_return_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+            <p
+              className={`text-xl font-bold ${backtest.strategy_return_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}
+            >
               {formatPercent(backtest.strategy_return_pct)}
             </p>
           </div>
           <div className="p-3 bg-muted/50 rounded-lg border">
             <p className="text-xs text-muted-foreground mb-1">Buy & Hold Return</p>
-            <p className={`text-xl font-bold ${backtest.buyhold_return_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+            <p
+              className={`text-xl font-bold ${backtest.buyhold_return_pct >= 0 ? 'text-green-500' : 'text-red-500'}`}
+            >
               {formatPercent(backtest.buyhold_return_pct)}
             </p>
           </div>
         </div>
 
-        {outperforming ? (
+        {backtest.strategy_return_pct === backtest.buyhold_return_pct ? (
+          <p>Returns matched.</p>
+        ) : outperforming ? (
           <div className="bg-green-500/10 text-green-500 p-2 rounded text-xs flex items-center gap-2 border border-green-500/20">
             <TrendingUp className="h-4 w-4" /> Strategy outperformed Buy & Hold
           </div>
@@ -77,7 +123,11 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
         <div className="space-y-2 pt-2 border-t">
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Win Rate</span>
-            <span className="font-medium">{backtest.total_trades > 0 ? ((backtest.winning_trades / backtest.total_trades) * 100).toFixed(1) : 0}%</span>
+            <span className="font-medium">
+              {backtest.total_trades > 0
+                ? ((backtest.winning_trades / backtest.total_trades) * 100).toFixed(1) + '%'
+                : '—'}
+            </span>
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Total Trades</span>
@@ -89,10 +139,42 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Sharpe Ratio</span>
-            <span className="font-medium">{backtest.sharpe_ratio.toFixed(2)}</span>
+            <span className="font-medium">{backtest.sharpe_ratio?.toFixed(2) ?? '—'}</span>
           </div>
         </div>
 
+        <p className="text-xs text-muted-foreground">
+          {backtest.equity[0].date.slice(0, 10)} to {backtest.equity.at(-1)?.date.slice(0, 10)} · ₹1 lakh
+          initial cash. Long only, next open fills, final close exit. Daily equity drawdown. Sharpe uses 252
+          sessions and a zero risk-free rate. This test measures the MACD strategy only.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              saveCsv([['date', 'equity'], ...backtest.equity.map((x) => [x.date, x.value])], 'equity.csv')
+            }
+          >
+            Equity CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              saveCsv(
+                [
+                  ['date', 'side', 'price', 'shares', 'net_profit'],
+                  ...backtest.trades.map((x) => [x.date, x.type, x.price, x.shares, x.profit ?? '']),
+                ],
+                'trades.csv',
+              )
+            }
+          >
+            Trades CSV
+          </Button>
+        </div>
+        {controls}
       </CardContent>
     </Card>
   );

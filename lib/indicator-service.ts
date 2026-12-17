@@ -1,15 +1,20 @@
 import type { OHLCVBar, IndicatorData, IndicatorResponse } from './types';
 
-export function calculateIndicators(ticker: string, period: string, interval: string, bars: OHLCVBar[]): IndicatorResponse {
+export function calculateIndicators(
+  ticker: string,
+  period: string,
+  interval: string,
+  bars: OHLCVBar[],
+): IndicatorResponse {
   if (!bars || bars.length === 0) {
     return { symbol: ticker, period, interval, data: [] };
   }
 
   const n = bars.length;
-  const closes = bars.map(b => b.close);
-  const highs = bars.map(b => b.high);
-  const lows = bars.map(b => b.low);
-  const volumes = bars.map(b => b.volume);
+  const closes = bars.map((b) => b.close);
+  const highs = bars.map((b) => b.high);
+  const lows = bars.map((b) => b.low);
+  const volumes = bars.map((b) => b.volume);
 
   // 1. SMA helper
   function calcSMA(periodLen: number): (number | null)[] {
@@ -63,7 +68,8 @@ export function calculateIndicators(ticker: string, period: string, interval: st
     avgGain /= periodLen;
     avgLoss /= periodLen;
 
-    res[periodLen] = avgLoss === 0 ? 100 : round(100 - (100 / (1 + avgGain / avgLoss)));
+    res[periodLen] =
+      avgLoss === 0 ? (avgGain === 0 ? 50 : 100) : round(100 - 100 / (1 + avgGain / avgLoss));
 
     for (let i = periodLen + 1; i < n; i++) {
       const diff = closes[i] - closes[i - 1];
@@ -74,10 +80,10 @@ export function calculateIndicators(ticker: string, period: string, interval: st
       avgLoss = (avgLoss * (periodLen - 1) + loss) / periodLen;
 
       if (avgLoss === 0) {
-        res[i] = 100;
+        res[i] = avgGain === 0 ? 50 : 100;
       } else {
         const rs = avgGain / avgLoss;
-        res[i] = round(100 - (100 / (1 + rs)));
+        res[i] = round(100 - 100 / (1 + rs));
       }
     }
     return res;
@@ -97,7 +103,7 @@ export function calculateIndicators(ticker: string, period: string, interval: st
   // Signal line = 9 EMA of MACD
   const macdSignal: (number | null)[] = new Array(n).fill(null);
   const macdHist: (number | null)[] = new Array(n).fill(null);
-  const validMacdIndices = macdLine.map((v, i) => (v !== null ? i : -1)).filter(i => i !== -1);
+  const validMacdIndices = macdLine.map((v, i) => (v !== null ? i : -1)).filter((i) => i !== -1);
 
   if (validMacdIndices.length >= 9) {
     const k = 2 / (9 + 1);
@@ -145,10 +151,19 @@ export function calculateIndicators(ticker: string, period: string, interval: st
   let cumVol = 0;
 
   for (let i = 0; i < n; i++) {
+    if (
+      interval !== '1d' &&
+      i > 0 &&
+      Math.floor((Date.parse(bars[i].date) + 19800000) / 86400000) !==
+        Math.floor((Date.parse(bars[i - 1].date) + 19800000) / 86400000)
+    ) {
+      cumVolPrice = 0;
+      cumVol = 0;
+    }
     const typical = (highs[i] + lows[i] + closes[i]) / 3;
     cumVolPrice += typical * volumes[i];
     cumVol += volumes[i];
-    vwap[i] = cumVol > 0 ? round(cumVolPrice / cumVol) : round(closes[i]);
+    vwap[i] = cumVol > 0 ? round(cumVolPrice / cumVol) : null;
   }
 
   // 7. Supertrend (10, 3)
@@ -161,7 +176,7 @@ export function calculateIndicators(ticker: string, period: string, interval: st
     const tr = Math.max(
       highs[i] - lows[i],
       Math.abs(highs[i] - closes[i - 1]),
-      Math.abs(lows[i] - closes[i - 1])
+      Math.abs(lows[i] - closes[i - 1]),
     );
     if (i < 10) {
       atr10[i] = tr;
@@ -171,7 +186,7 @@ export function calculateIndicators(ticker: string, period: string, interval: st
         const curTR = Math.max(
           highs[j] - lows[j],
           Math.abs(highs[j] - closes[j - 1]),
-          Math.abs(lows[j] - closes[j - 1])
+          Math.abs(lows[j] - closes[j - 1]),
         );
         sum += curTR;
       }

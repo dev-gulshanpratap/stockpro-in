@@ -1,11 +1,13 @@
+import { positive, quoteNumbers } from './quote';
 import { INDIAN_STOCKS, MARKET_INDICES } from './stocks-db';
 import type { SearchResult, StockSummary, HistoryResponse, OHLCVBar } from './types';
 
 export function normalizeTicker(ticker: string): string {
   let sym = ticker.toUpperCase().trim();
   if (sym === 'ZOMATO' || sym === 'ZOMATO.NS' || sym === 'ZOMATO.BO') {
-    return 'ETERNAL.NS';
+    return sym.endsWith('.BO') ? 'ETERNAL.BO' : 'ETERNAL.NS';
   }
+  if (!/^[A-Z0-9^&_.-]{1,48}$/.test(sym)) throw new Error('Invalid ticker');
   if (!sym.endsWith('.NS') && !sym.endsWith('.BO') && !sym.startsWith('^')) {
     sym += '.NS';
   }
@@ -14,18 +16,15 @@ export function normalizeTicker(ticker: string): string {
 
 export function getMarketStatus(): 'open' | 'closed' | 'pre-market' {
   // Indian Standard Time (IST) is UTC+5:30
-  const now = new Date();
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  const istDate = new Date(utcMs + 5.5 * 3600000);
-
-  const day = istDate.getDay();
+  const istDate = new Date(Date.now() + 330 * 60000);
+  const day = istDate.getUTCDay();
   // Saturday = 6, Sunday = 0
   if (day === 0 || day === 6) {
     return 'closed';
   }
 
-  const hours = istDate.getHours();
-  const minutes = istDate.getMinutes();
+  const hours = istDate.getUTCHours();
+  const minutes = istDate.getUTCMinutes();
   const totalMins = hours * 60 + minutes;
 
   // Pre-market: 09:00 to 09:15
@@ -34,7 +33,7 @@ export function getMarketStatus(): 'open' | 'closed' | 'pre-market' {
   }
 
   // Market open: 09:15 to 15:30
-  if (totalMins >= 555 && totalMins <= 930) {
+  if (totalMins >= 555 && totalMins < 930) {
     return 'open';
   }
 
@@ -42,54 +41,46 @@ export function getMarketStatus(): 'open' | 'closed' | 'pre-market' {
 }
 
 const YAHOO_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-  'Accept': '*/*',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Accept: '*/*',
   'Accept-Language': 'en-US,en;q=0.9',
 };
 
-// ═══════════════════════════════════════════════════════════════
-// BULLETPROOF SERVER-SIDE STALE-WHILE-REVALIDATE CACHE
-// Ensures data NEVER drops even if Yahoo Finance has a temporary blip
-// ═══════════════════════════════════════════════════════════════
-interface CacheItem {
-  data: any;
-  timestamp: number;
-}
-const serverChartCache = new Map<string, CacheItem>();
-const serverIndicesCache = { data: null as any, timestamp: 0 };
-
-async function fetchWithFallback(url1: string, url2: string, timeoutMs = 5000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const res1 = await fetch(url1, { headers: YAHOO_HEADERS, signal: controller.signal });
-    clearTimeout(timer);
-    if (res1.ok) return await res1.json();
-  } catch (e) {
-    // Try secondary endpoint
+const serverChartCache = new Map<string, { data: any; timestamp: number }>();
+async function fetchWithFallback(url1: string, url2: string) {
+  for (const url of [url1, url2]) {
+    try {
+      const r = await fetch(url, {
+        headers: YAHOO_HEADERS,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(3200),
+      });
+      if (r.ok) {
+        const payload = await r.json();
+        if (payload?.chart?.result?.length) return payload;
+      }
+    } catch {
+      /* Try the other Yahoo host on a transport failure. */
+    }
   }
-
-  // Secondary host
-  try {
-    const res2 = await fetch(url2, { headers: YAHOO_HEADERS });
-    if (res2.ok) return await res2.json();
-  } catch (e) {
-    // Both hosts failed
-  }
-
   return null;
 }
 
 export async function fetchRawChart(ticker: string, period = '1y', interval = '1d') {
-  let sym = normalizeTicker(ticker);
+  const sym = normalizeTicker(ticker);
+  if (
+    !['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y'].includes(period) ||
+    !['1m', '5m', '15m', '30m', '1h', '1d'].includes(interval)
+  )
+    throw new Error('Invalid range');
   const cacheKey = `${sym}_${period}_${interval}`;
 
   // Check server cache (fresh for 30s)
   const cached = serverChartCache.get(cacheKey);
   const now = Date.now();
   if (cached && now - cached.timestamp < 30000) {
-    return { sym, result: cached.data };
+    return { sym, result: cached.data, fetched: cached.timestamp, stale: false };
   }
 
   // Map periods to valid Yahoo ranges
@@ -103,45 +94,39 @@ export async function fetchRawChart(ticker: string, period = '1y', interval = '1
 
   let json = await fetchWithFallback(url1, url2);
 
-  // If failed and was .NS, try .BO fallback (BSE)
-  if (!json?.chart?.result?.[0] && sym.endsWith('.NS')) {
-    const bseSym = sym.replace('.NS', '.BO');
-    const bsePath = `/v8/finance/chart/${encodeURIComponent(bseSym)}?range=${range}&interval=${validInterval}&includePrePost=false`;
-    const bseJson = await fetchWithFallback(`https://query1.finance.yahoo.com${bsePath}`, `https://query2.finance.yahoo.com${bsePath}`);
-    if (bseJson?.chart?.result?.[0]) {
-      sym = bseSym;
-      json = bseJson;
-    }
-  }
-
   const result = json?.chart?.result?.[0];
 
   if (result) {
+    if (serverChartCache.size >= 256) serverChartCache.delete(serverChartCache.keys().next().value!);
     serverChartCache.set(cacheKey, { data: result, timestamp: now });
-    return { sym, result };
+    return { sym, result, fetched: now, stale: false };
   }
 
-  // If both failed but we have stale cache, return stale cache (ZERO DOWNTIME GUARANTEE)
-  if (cached) {
-    console.warn(`Upstream Yahoo down for ${sym}, serving stale cache`);
-    return { sym, result: cached.data };
-  }
+  if (cached && now - cached.timestamp < 300000)
+    return { sym, result: cached.data, fetched: cached.timestamp, stale: true };
 
   throw new Error(`Market data temporarily unavailable for ${sym}`);
 }
 
 export async function getStockSummary(ticker: string): Promise<StockSummary> {
-  const { sym, result } = await fetchRawChart(ticker, '5d', '1d');
+  const { sym, result, fetched, stale } = await fetchRawChart(ticker, '5d', '1d');
   const meta = result.meta;
-
-  const currentPrice = round(meta.regularMarketPrice ?? 0);
-  const prevClose = round(meta.chartPreviousClose ?? meta.previousClose ?? currentPrice);
-  const dayChange = round(currentPrice - prevClose);
-  const dayChangePct = prevClose ? round((dayChange / prevClose) * 100) : 0;
-
+  const candles = result.indicators?.quote?.[0];
+  const current = meta.regularMarketPrice;
+  const times: number[] = result.timestamp || [];
+  const today = Number(meta.regularMarketTime) || times.at(-1);
+  const day = (ts: number) => Math.floor((ts + 19800) / 86400);
+  const idx = times.findIndex((t) => today && day(t) === day(today));
+  const previous = times
+    .map((t, i) => ({ t, close: candles?.close?.[i] }))
+    .filter((x) => today && day(x.t) < day(today) && positive(x.close))
+    .at(-1)?.close;
+  const prev = positive(meta.previousClose) ? meta.previousClose : previous;
+  const prices = quoteNumbers(current, prev);
+  const open = idx >= 0 ? candles?.open?.[idx] : null;
   // Name resolution
   let name = meta.shortName || meta.longName || sym;
-  const match = INDIAN_STOCKS.find(s => s.symbol === sym);
+  const match = INDIAN_STOCKS.find((s) => s.symbol === sym);
   if (match) {
     name = match.name;
   }
@@ -150,25 +135,31 @@ export async function getStockSummary(ticker: string): Promise<StockSummary> {
     symbol: sym,
     name,
     currency: meta.currency || 'INR',
-    current_price: currentPrice,
-    previous_close: prevClose,
-    day_change: dayChange,
-    day_change_pct: dayChangePct,
+    ...prices,
+    feed_source: 'Yahoo',
+    traded_at: Number(meta.regularMarketTime) * 1000 || 0,
+    quoted_at: fetched,
+    stale,
     market_cap: meta.marketCap ?? null,
     pe_ratio: null,
     week_52_high: round(meta.fiftyTwoWeekHigh ?? 0),
     week_52_low: round(meta.fiftyTwoWeekLow ?? 0),
     volume: meta.regularMarketVolume ?? 0,
     avg_volume: 0,
-    open_price: round(meta.regularMarketDayLow ?? currentPrice),
-    day_high: round(meta.regularMarketDayHigh ?? currentPrice),
-    day_low: round(meta.regularMarketDayLow ?? currentPrice),
+    open_price: positive(open) ? round(open) : 0,
+    day_high: round(meta.regularMarketDayHigh ?? 0),
+    day_low: round(meta.regularMarketDayLow ?? 0),
     market_status: getMarketStatus(),
   };
 }
 
-export async function getStockHistory(ticker: string, period = '1y', interval = '1d'): Promise<HistoryResponse> {
-  const { sym, result } = await fetchRawChart(ticker, period, interval);
+export async function getStockHistory(
+  ticker: string,
+  period = '1y',
+  interval = '1d',
+): Promise<HistoryResponse> {
+  const { sym, result, stale } = await fetchRawChart(ticker, period, interval);
+  if (stale) throw new Error('History unavailable');
   const timestamps: number[] = result.timestamp || [];
   const quote = result.indicators?.quote?.[0] || {};
 
@@ -182,11 +173,21 @@ export async function getStockHistory(ticker: string, period = '1y', interval = 
 
   for (let i = 0; i < timestamps.length; i++) {
     const close = closes[i];
-    if (close === null || close === undefined || isNaN(close)) continue;
-
-    const open = opens[i] ?? close;
-    const high = highs[i] ?? Math.max(open, close);
-    const low = lows[i] ?? Math.min(open, close);
+    const open = opens[i],
+      high = highs[i],
+      low = lows[i];
+    if (
+      !positive(close) ||
+      !positive(open) ||
+      !positive(high) ||
+      !positive(low) ||
+      !positive(timestamps[i]) ||
+      high < Math.max(open, close) ||
+      low > Math.min(open, close)
+    )
+      continue;
+    const minute = (Math.floor(timestamps[i] / 60) + 330) % 1440;
+    if (interval !== '1d' && (minute < 555 || minute >= 930 || timestamps[i] % 60 !== 0)) continue;
     const volume = volumes[i] ?? 0;
     const date = new Date(timestamps[i] * 1000).toISOString();
 
@@ -208,48 +209,15 @@ export async function getStockHistory(ticker: string, period = '1y', interval = 
   };
 }
 
-export async function getMarketIndices() {
-  const now = Date.now();
-  // Return cached indices if within 45 seconds
-  if (serverIndicesCache.data && now - serverIndicesCache.timestamp < 45000) {
-    return serverIndicesCache.data;
-  }
-
-  const tasks = MARKET_INDICES.map(async (idx) => {
-    try {
-      const summary = await getStockSummary(idx.symbol);
-      return {
-        symbol: idx.symbol,
-        name: idx.name,
-        value: summary.current_price,
-        change: summary.day_change,
-        change_pct: summary.day_change_pct,
-      };
-    } catch (e) {
-      return {
-        symbol: idx.symbol,
-        name: idx.name,
-        value: 0,
-        change: 0,
-        change_pct: 0,
-      };
-    }
-  });
-
-  const results = await Promise.all(tasks);
-  serverIndicesCache.data = results;
-  serverIndicesCache.timestamp = now;
-  return results;
-}
-
 export async function searchStocks(query: string): Promise<SearchResult[]> {
-  const q = query.trim().toLowerCase();
+  const raw = query.trim().toLowerCase();
+  const q = /^tatamotors(\.ns)?$/.test(raw) ? 'tata motors' : /^zomato(\.ns)?$/.test(raw) ? 'eternal' : raw;
   if (!q) return [];
 
   const results: SearchResult[] = [];
   const seen = new Set<string>();
 
-  // 1. Search in our 335+ Indian stock database
+  // Search the bundled directory first
   for (const s of INDIAN_STOCKS) {
     if (
       s.symbol.toLowerCase().includes(q) ||
@@ -270,11 +238,16 @@ export async function searchStocks(query: string): Promise<SearchResult[]> {
   if (results.length < 15) {
     try {
       const url = `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=20&newsCount=0`;
-      const res = await fetch(url, { headers: YAHOO_HEADERS, next: { revalidate: 300 } });
+      const res = await fetch(url, {
+        headers: YAHOO_HEADERS,
+        signal: AbortSignal.timeout(2000),
+        next: { revalidate: 300 },
+      });
       if (res.ok) {
         const data = await res.json();
         for (const quote of data.quotes || []) {
           const sym = quote.symbol || '';
+          if (!/^[A-Z0-9&_.-]{1,45}\.(NS|BO)$/.test(sym) || /^(ZOMATO|TATAMOTORS)\./.test(sym)) continue;
           if ((sym.endsWith('.NS') || sym.endsWith('.BO')) && !seen.has(sym)) {
             results.push({
               symbol: sym,

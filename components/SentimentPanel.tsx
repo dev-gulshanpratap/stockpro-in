@@ -1,10 +1,10 @@
-"use client";
+'use client';
 
-import { SentimentResponse } from "@/lib/types";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "./ui/card";
-import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
-import { Loader2, Newspaper, ExternalLink } from "lucide-react";
+import { SentimentResponse } from '@/lib/types';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from './ui/card';
+import { Button } from './ui/button';
+import { Badge } from './ui/badge';
+import { Loader2, Newspaper, ExternalLink } from 'lucide-react';
 
 interface SentimentPanelProps {
   sentiment: SentimentResponse | null;
@@ -31,18 +31,22 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
           <Newspaper className="h-12 w-12 text-muted-foreground opacity-50" />
           <div>
             <h3 className="font-semibold mb-1">News Sentiment Analysis</h3>
-            <p className="text-xs text-muted-foreground mb-4 max-w-[250px]">Scan recent headlines to determine market sentiment.</p>
+            <p className="text-xs text-muted-foreground mb-4 max-w-[250px]">
+              Scan recent headlines to determine market sentiment.
+            </p>
           </div>
-          <Button onClick={onAnalyze} variant="outline" size="sm">Analyze News</Button>
+          <Button onClick={onAnalyze} variant="outline" size="sm">
+            Analyze News
+          </Button>
         </div>
       </Card>
     );
   }
 
   const getScoreColor = (score: number) => {
-    if (score > 0.2) return "text-green-500";
-    if (score < -0.2) return "text-red-500";
-    return "text-yellow-500";
+    if (score > 0.2) return 'text-green-500';
+    if (score < -0.2) return 'text-red-500';
+    return 'text-yellow-500';
   };
 
   return (
@@ -50,15 +54,24 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
       <CardHeader className="pb-3">
         <div className="flex justify-between items-start">
           <div>
-            <CardTitle className="text-base flex items-center gap-2"><Newspaper className="h-4 w-4"/> News Sentiment</CardTitle>
-            <CardDescription>Based on {sentiment.articles.length} recent articles</CardDescription>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Newspaper className="h-4 w-4" /> News Sentiment
+            </CardTitle>
+            <CardDescription>
+              Based on {sentiment.articles.length} matched headlines · keyword scoring
+            </CardDescription>
           </div>
-          <div className="text-right">
-            <div className={`text-2xl font-black ${getScoreColor(sentiment.overall_score)}`}>
-              {sentiment.overall_score > 0 ? '+' : ''}{sentiment.overall_score.toFixed(2)}
+          {sentiment.articles.length > 0 && (
+            <div className="text-right">
+              <div className={`text-2xl font-black ${getScoreColor(sentiment.overall_score)}`}>
+                {sentiment.overall_score > 0 ? '+' : ''}
+                {sentiment.overall_score.toFixed(2)}
+              </div>
+              <Badge variant="outline" className="text-[10px] uppercase">
+                {sentiment.overall_label}
+              </Badge>
             </div>
-            <Badge variant="outline" className="text-[10px] uppercase">{sentiment.overall_label}</Badge>
-          </div>
+          )}
         </div>
       </CardHeader>
       <CardContent className="flex-1 overflow-y-auto max-h-[300px] pr-2 space-y-3">
@@ -71,15 +84,21 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
               </h4>
             </a>
             <div className="flex justify-between items-center mt-2">
-              <span className="text-[10px] text-muted-foreground">{article.source} • {new Date(article.published).toLocaleDateString()}</span>
-              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getScoreColor(article.sentiment_score)} bg-muted`}>
+              <span className="text-[10px] text-muted-foreground">
+                {article.source} • {new Date(article.published).toLocaleDateString()}
+              </span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${getScoreColor(article.sentiment_score)} bg-muted`}
+              >
                 {article.sentiment_label}
               </span>
             </div>
           </div>
         ))}
         {sentiment.articles.length === 0 && (
-          <p className="text-sm text-muted-foreground text-center py-4">No recent news found for this stock.</p>
+          <p className="text-sm text-muted-foreground text-center py-4">
+            No matching headlines in the past 14 days. Sentiment unavailable.
+          </p>
         )}
       </CardContent>
     </Card>

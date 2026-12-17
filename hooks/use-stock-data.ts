@@ -1,97 +1,106 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { feedState } from '@/lib/quote';
 import type { StockSummary, HistoryResponse, IndicatorResponse } from '@/lib/types';
 
 export function useStockData(ticker: string, period: string, interval: string, autoRefresh = false) {
-  const [summary, setSummary] = useState<StockSummary | null>(null);
-  const [history, setHistory] = useState<HistoryResponse | null>(null);
-  const [indicators, setIndicators] = useState<IndicatorResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [price, setPrice] = useState<StockSummary | null>(null);
+  const [series, setSeries] = useState<{ history: HistoryResponse; indicators: IndicatorResponse } | null>(
+    null,
+  );
+  const [error, setError] = useState(false);
+  const [chartError, setChartError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), 3000);
+    return () => window.clearInterval(clock);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    const same =
+      series?.history.symbol === ticker &&
+      series.history.period === period &&
+      series.history.interval === interval;
+    if (!autoRefresh && same) return;
+    if (!same) {
+      setSeries(null);
+      setLoading(true);
+    }
+    setChartError(false);
+    const refresh = async () => {
+      try {
+        const res = await api.getStockBundle(ticker, period, interval);
+        if (!active) return;
+        setSeries({ history: res.history, indicators: res.indicators });
+        setChartError(!res.history.bars.length);
+        if (autoRefresh)
+          setPrice((p) =>
+            p?.symbol === ticker && (p.quoted_at || 0) >= (res.summary.quoted_at || 0) ? p : res.summary,
+          );
+      } catch {
+        if (!active) return;
+        setChartError(true);
+      } finally {
+        if (active) {
+          setLoading(false);
+          if (autoRefresh) timer = window.setTimeout(refresh, 60000);
+        }
+      }
+    };
+    refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [ticker, period, interval, retry, autoRefresh]);
 
   useEffect(() => {
-    let mounted = true;
-
-    async function loadData() {
-      setLoading(true);
-      setError(null);
-
+    let active = true;
+    let timer: number;
+    async function poll() {
       try {
-        // Fast-path: 1 single network call via /bundle endpoint
-        try {
-          const bundle = await api.getStockBundle(ticker, period, interval);
-          if (mounted) {
-            setSummary(bundle.summary);
-            setHistory(bundle.history);
-            setIndicators(bundle.indicators);
-            setLoading(false);
-            return;
-          }
-        } catch (bundleErr) {
-          console.warn('Bundle fetch failed, falling back to individual calls:', bundleErr);
-        }
-
-        // Fallback: Parallel individual endpoints
-        const [sumRes, histRes, indRes] = await Promise.all([
-          api.getSummary(ticker),
-          api.getHistory(ticker, period, interval),
-          api.getIndicators(ticker, period, interval)
-        ]);
-
-        if (mounted) {
-          setSummary(sumRes);
-          setHistory(histRes);
-          setIndicators(indRes);
-        }
-      } catch (err: any) {
-        if (mounted) {
-          setError(err);
-        }
+        const q = await api.getSummary(ticker);
+        if (!active) return;
+        setPrice((p) =>
+          p?.symbol === ticker && p.feed_source === q.feed_source && (p.quoted_at || 0) > (q.quoted_at || 0)
+            ? p
+            : q,
+        );
+        setError(false);
+        setNow(Date.now());
+      } catch {
+        if (active) setError(true);
       } finally {
-        if (mounted) {
-          setLoading(false);
-        }
+        if (active && autoRefresh) timer = window.setTimeout(poll, 3000);
       }
     }
-
-    loadData();
-
+    // Pausing keeps the displayed snapshot. A symbol change still needs its first quote.
+    if (autoRefresh || price?.symbol !== ticker) poll();
     return () => {
-      mounted = false;
+      active = false;
+      clearTimeout(timer);
     };
-  }, [ticker, period, interval]);
-
-  // Real-time sub-second polling for live stock price when autoRefresh is active
-  useEffect(() => {
-    if (!autoRefresh) return;
-    let mounted = true;
-
-    const timer = window.setInterval(async () => {
-      try {
-        const freshSummary = await api.getSummary(ticker);
-        if (mounted && freshSummary) {
-          setSummary(prev => {
-            if (!prev) return freshSummary;
-            if (
-              prev.current_price !== freshSummary.current_price ||
-              prev.day_change !== freshSummary.day_change ||
-              prev.volume !== freshSummary.volume
-            ) {
-              return freshSummary;
-            }
-            return prev;
-          });
-        }
-      } catch (e) {
-        // Silently ignore background polling errors
-      }
-    }, 2000);
-
-    return () => {
-      mounted = false;
-      window.clearInterval(timer);
-    };
-  }, [ticker, autoRefresh]);
-
-  return { summary, history, indicators, loading, error, setSummary };
+  }, [ticker, autoRefresh, retry]);
+  const summary = price?.symbol === ticker ? price : null;
+  const visible =
+    series?.history.symbol === ticker &&
+    series.history.period === period &&
+    series.history.interval === interval
+      ? series
+      : null;
+  const status = feedState(summary, autoRefresh, error, now);
+  return {
+    summary,
+    history: visible?.history,
+    indicators: visible?.indicators,
+    loading,
+    error,
+    chartError,
+    status,
+    now,
+    reload: () => setRetry((n) => n + 1),
+  };
 }

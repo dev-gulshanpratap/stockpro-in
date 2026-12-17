@@ -1,121 +1,79 @@
+import { createHash } from 'node:crypto';
 import upstoxMap from './upstox-map.json';
+import { INDIAN_STOCKS } from './stocks-db';
+import { fromUpstox } from './quote';
+import { normalizeTicker, getMarketStatus, getStockSummary } from './yahoo-service';
 import type { StockSummary } from './types';
 
-function getUpstoxToken(): string {
-  return process.env.UPSTOX_ACCESS_TOKEN || '';
+const keys: Record<string, string> = upstoxMap;
+const names = new Map(INDIAN_STOCKS.map((s) => [s.symbol, s.name]));
+const cache = new Map<string, { quote: StockSummary; at: number }>();
+
+export function getInstrumentKey(ticker: string) {
+  const symbol = normalizeTicker(ticker);
+  const key = keys[symbol];
+  if (!key || typeof key !== 'string' || (symbol.endsWith('.BO') && !key.startsWith('BSE_'))) return null;
+  return key;
 }
 
-// 2-second in-memory quote cache for sub-second performance
-const quoteCache = new Map<string, { data: any; expires: number }>();
-
-export function getInstrumentKey(ticker: string): string | null {
-  const map = upstoxMap as Record<string, string>;
-  const cleanTicker = ticker.toUpperCase().replace(/\.NS$|\.BO$/, '');
-  return map[ticker] || map[cleanTicker] || map[cleanTicker + '.NS'] || null;
+// Deny the exposed legacy credential even if an existing deployment still has it set.
+// Rotating the credential with the provider remains necessary.
+const retiredDigest = '1d858b26adb5d80a5f3ff89ca77e2f56652b87919e039850bc69fcba9989357a';
+export function usableCredential(value: string | undefined, blocked = retiredDigest) {
+  const token = value?.trim();
+  if (!token || createHash('sha256').update(token).digest('hex') === blocked) return null;
+  return token;
 }
 
-export async function fetchUpstoxQuote(ticker: string): Promise<any | null> {
-  const token = getUpstoxToken();
+export async function upstoxData(path: string, params: Record<string, string>) {
+  const token = usableCredential(process.env.UPSTOX_ACCESS_TOKEN);
   if (!token) return null;
-
-  const instrumentKey = getInstrumentKey(ticker);
-  if (!instrumentKey) return null;
-
-  const now = Date.now();
-  const cached = quoteCache.get(instrumentKey);
-  if (cached && now < cached.expires) {
-    return cached.data;
-  }
-
   try {
-    const res = await fetch(
-      `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(instrumentKey)}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-        },
-        cache: 'no-store',
-      }
-    );
-
+    const res = await fetch('https://api.upstox.com/' + path + '?' + new URLSearchParams(params), {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4500),
+      redirect: 'error',
+    });
     if (!res.ok) return null;
-    const json = await res.json();
-    if (json.status !== 'success' || !json.data) return null;
-
-    const keys = Object.keys(json.data);
-    if (keys.length === 0) return null;
-
-    const quoteData = json.data[keys[0]];
-    quoteCache.set(instrumentKey, { data: quoteData, expires: now + 2000 });
-    return quoteData;
-  } catch (err) {
+    const payload = await res.json();
+    return payload.status === 'success' ? payload.data : null;
+  } catch {
     return null;
   }
 }
 
-export async function getUpstoxIndices(): Promise<any[] | null> {
-  const token = getUpstoxToken();
-  if (!token) return null;
-
-  const indicesKeys = [
-    'NSE_INDEX|Nifty 50',
-    'NSE_INDEX|Nifty Bank',
-    'NSE_INDEX|Nifty Fin Service',
-    'NSE_INDEX|NIFTY MID SELECT',
-  ];
-
-  try {
-    const res = await fetch(
-      `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${indicesKeys.join(',')}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-        },
-        cache: 'no-store',
+// Cache by exchange instrument, never by company name. A single call covers the radar.
+export async function marketBatch(symbols: string[]) {
+  const fresh = new Map<string, StockSummary>();
+  const need = new Map<string, string>();
+  for (const raw of symbols) {
+    const symbol = normalizeTicker(raw);
+    const key = getInstrumentKey(symbol);
+    if (!key) continue;
+    const hit = cache.get(key);
+    if (hit && hit.quote.symbol === symbol && Date.now() - hit.at < 2000) fresh.set(symbol, hit.quote);
+    else need.set(key, symbol);
+  }
+  if (need.size) {
+    const rows = await upstoxData('v3/market-quote/quotes', {
+      instrument_key: Array.from(need.keys()).join(','),
+    });
+    for (const row of Object.values(rows ?? {}) as any[]) {
+      const symbol = need.get(row?.instrument_token);
+      if (!symbol) continue;
+      const quote = fromUpstox(row, symbol, names.get(symbol) || row.symbol || symbol, getMarketStatus());
+      if (quote) {
+        fresh.set(symbol, quote);
+        cache.set(row.instrument_token, { quote, at: Date.now() });
       }
-    );
-
-    if (!res.ok) return null;
-    const json = await res.json();
-    if (json.status !== 'success' || !json.data) return null;
-
-    const result: any[] = [];
-    const indexNameMap: Record<string, { symbol: string; name: string }> = {
-      'NSE_INDEX:Nifty 50': { symbol: '^NSEI', name: 'NIFTY 50' },
-      'NSE_INDEX:Nifty Bank': { symbol: '^NSEBANK', name: 'BANK NIFTY' },
-      'NSE_INDEX:Nifty Fin Service': { symbol: 'NIFTY_FIN_SERVICE.NS', name: 'FINNIFTY' },
-      'NSE_INDEX:NIFTY MID SELECT': { symbol: '^NSEMDCP50', name: 'MIDCAP NIFTY' },
-    };
-
-    for (const [key, val] of Object.entries(json.data as Record<string, any>)) {
-      const meta = indexNameMap[key];
-      if (!meta) continue;
-
-      const currentPrice = val.last_price || 0;
-      const prevClose = val.ohlc?.close || currentPrice;
-      const change = val.net_change ?? (currentPrice - prevClose);
-      const changePct = prevClose > 0 ? (change / prevClose) * 100 : 0;
-
-      result.push({
-        symbol: meta.symbol,
-        name: meta.name,
-        current_price: round(currentPrice),
-        previous_close: round(prevClose),
-        change: round(change),
-        change_pct: round(changePct),
-        high: round(val.ohlc?.high || currentPrice),
-        low: round(val.ohlc?.low || currentPrice),
-        open: round(val.ohlc?.open || currentPrice),
-        source: 'UPSTOX_LIVE',
-      });
     }
-
-    return result.length > 0 ? result : null;
-  } catch (err) {
-    return null;
   }
+  return fresh;
 }
 
-const round = (num: number) => Math.round(num * 100) / 100;
+export async function marketSummary(ticker: string) {
+  const symbol = normalizeTicker(ticker);
+  const quotes = await marketBatch([symbol]);
+  return quotes.get(symbol) ?? getStockSummary(symbol);
+}
