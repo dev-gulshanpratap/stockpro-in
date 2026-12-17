@@ -84,5 +84,5 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 📜 License
-Private proprietary trading research platform developed by Gulshan Pratap.
+## 📜 Author & License
+Developed by **Gulshan Pratap** ([GitHub](https://github.com/dev-gulshanpratap)). Released for educational and quantitative research purposes.

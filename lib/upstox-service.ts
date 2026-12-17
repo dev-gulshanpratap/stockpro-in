@@ -1,7 +1,9 @@
 import upstoxMap from './upstox-map.json';
 import type { StockSummary } from './types';
 
-export const UPSTOX_TOKEN = process.env.UPSTOX_ACCESS_TOKEN || '';
+function getUpstoxToken(): string {
+  return process.env.UPSTOX_ACCESS_TOKEN || '';
+}
 
 // 2-second in-memory quote cache for sub-second performance
 const quoteCache = new Map<string, { data: any; expires: number }>();
@@ -13,6 +15,9 @@ export function getInstrumentKey(ticker: string): string | null {
 }
 
 export async function fetchUpstoxQuote(ticker: string): Promise<any | null> {
+  const token = getUpstoxToken();
+  if (!token) return null;
+
   const instrumentKey = getInstrumentKey(ticker);
   if (!instrumentKey) return null;
 
@@ -27,7 +32,7 @@ export async function fetchUpstoxQuote(ticker: string): Promise<any | null> {
       `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(instrumentKey)}`,
       {
         headers: {
-          Authorization: `Bearer ${UPSTOX_TOKEN}`,
+          Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
         cache: 'no-store',
@@ -50,6 +55,9 @@ export async function fetchUpstoxQuote(ticker: string): Promise<any | null> {
 }
 
 export async function getUpstoxIndices(): Promise<any[] | null> {
+  const token = getUpstoxToken();
+  if (!token) return null;
+
   const indicesKeys = [
     'NSE_INDEX|Nifty 50',
     'NSE_INDEX|Nifty Bank',
@@ -62,7 +70,7 @@ export async function getUpstoxIndices(): Promise<any[] | null> {
       `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${indicesKeys.join(',')}`,
       {
         headers: {
-          Authorization: `Bearer ${UPSTOX_TOKEN}`,
+          Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
         cache: 'no-store',
