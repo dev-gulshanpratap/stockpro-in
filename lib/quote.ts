@@ -31,7 +31,7 @@ export function fromUpstox(q: any, symbol: string, name: string, session: string
   )
     return null;
   const tradeTime = Number(q.last_trade_time);
-  const asOf = Date.parse(q.timestamp);
+  const asOf = /^\d{13}$/.test(String(q.timestamp)) ? Number(q.timestamp) : Date.parse(q.timestamp);
   const val = (v: unknown) => (positive(v) ? round(v) : 0);
   return {
     symbol,

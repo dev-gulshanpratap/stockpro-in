@@ -122,6 +122,8 @@ export function generatePrediction(
     correct = 0,
     absolute = 0,
     squared = 0,
+    baselineError = 0,
+    matchedRange = 0,
     limit = end;
   for (let k = pool.length - 1; k >= 0 && samples < 60; k--) {
     const x = pool[k];
@@ -135,6 +137,9 @@ export function generatePrediction(
       actual = move(x.i);
     const err = (predicted - actual) * bars[x.i].close;
     absolute += Math.abs(err);
+    baselineError += Math.abs(actual * bars[x.i].close);
+    const returns = fit.map((i) => move(i));
+    matchedRange += Number(actual >= quantile(returns, 0.1) && actual <= quantile(returns, 0.9));
     squared += err * err;
     correct += Number(Math.sign(predicted) === Math.sign(actual));
     samples++;
@@ -174,6 +179,8 @@ export function generatePrediction(
       model_name: 'Historical neighbours · 5m',
       matches: matches.length,
       samples,
+      baseline_mae: valid ? round(baselineError / samples) : null,
+      coverage: valid ? round((100 * matchedRange) / samples) : null,
       mae: valid ? round(absolute / samples) : null,
       rmse: valid ? round(Math.sqrt(squared / samples)) : null,
       directional_accuracy: valid ? round((100 * correct) / samples) : null,

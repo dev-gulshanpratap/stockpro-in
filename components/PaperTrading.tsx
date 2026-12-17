@@ -69,8 +69,8 @@ export function PaperTrading({
         </button>
       </div>
       <p className="text-sm text-muted-foreground">
-        Stored in this browser. Prices and manual exits use the selected stock. No broker orders or
-        automatic fills.
+        Stored in this browser. Prices and manual exits use the selected stock. No broker orders or automatic
+        fills.
       </p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[

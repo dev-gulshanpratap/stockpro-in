@@ -12,7 +12,7 @@ const series = [
 ];
 export function TechnicalGauge({ symbol, enabled }: { symbol: string; enabled: boolean }) {
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState<(IndicatorData | null)[]>([]);
+  const [rows, setRows] = useState<((IndicatorData & { source?: string }) | null)[]>([]);
   useEffect(() => {
     if (!open || !enabled) return;
     let live = true;
@@ -22,7 +22,7 @@ export function TechnicalGauge({ symbol, enabled }: { symbol: string; enabled: b
         series.map(([i, p]) =>
           api
             .getIndicators(symbol, p, i)
-            .then((x) => x.data.at(-1) ?? null)
+            .then((x) => (x.data.length ? { ...x.data.at(-1)!, source: x.source } : null))
             .catch(() => null),
         ),
       );
@@ -45,7 +45,7 @@ export function TechnicalGauge({ symbol, enabled }: { symbol: string; enabled: b
         <table className="mt-4 w-full text-sm whitespace-nowrap text-left">
           <thead className="text-muted-foreground">
             <tr>
-              {['Interval', 'EMA 9 / 21', 'RSI 14', 'MACD histogram', 'Yahoo bar'].map((k) => (
+              {['Interval', 'EMA 9 / 21', 'RSI 14', 'MACD histogram', 'Source · bar start'].map((k) => (
                 <th key={k} className="py-2 pr-5">
                   {k}
                 </th>
@@ -65,7 +65,7 @@ export function TechnicalGauge({ symbol, enabled }: { symbol: string; enabled: b
                   <td>{row?.macd_histogram ?? '—'}</td>
                   <td>
                     {row
-                      ? ist(Date.parse(row.date))
+                      ? (row.source || '') + ' · ' + ist(Date.parse(row.date))
                       : !enabled
                         ? 'Paused'
                         : rows.length

@@ -4,6 +4,8 @@ import type { ChainSummary } from '@/lib/options';
 import { ist } from '@/lib/quote';
 import { formatINR } from '@/lib/utils';
 export function OptionInsights() {
+  const [all, setAll] = useState(false),
+    [greeks, setGreeks] = useState(false);
   const [index, setIndex] = useState('NIFTY 50');
   const [expiry, setExpiry] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -27,6 +29,14 @@ export function OptionInsights() {
     };
   }, [index, expiry, attempt]);
   const view = data?.symbol === index && (!expiry || expiry === data.expiry) ? data : null;
+  const atm = view?.rows.reduce((a, b) =>
+    Math.abs(b.strike - view.spot) < Math.abs(a.strike - view.spot) ? b : a,
+  ).strike;
+  const nearest = view?.rows.findIndex((r) => r.strike === atm) ?? 0;
+  const visible = all ? view?.rows : view?.rows.slice(Math.max(0, nearest - 5), nearest + 6);
+  const titles = greeks
+    ? ['Call Γ', 'Vega', 'Theta', 'IV', 'Call Δ', 'Strike', 'Put Δ', 'IV', 'Theta', 'Vega', 'Put Γ']
+    : ['Call vol', 'Call ΔOI', 'Call OI', 'Call LTP', 'Strike', 'Put LTP', 'Put OI', 'Put ΔOI', 'Put vol'];
   return (
     <div className="panel space-y-4">
       <div className="flex flex-wrap items-center gap-3 justify-between">
@@ -87,33 +97,74 @@ export function OptionInsights() {
               </div>
             ))}
           </dl>
-          <details>
-            <summary className="cursor-pointer">View strikes and deltas</summary>
-            <div className="max-h-72 overflow-auto">
-              <table className="w-full text-right text-sm whitespace-nowrap">
-                <thead className="sticky top-0 bg-card">
-                  <tr>
-                    {['Call Δ', 'Call OI', 'Strike', 'Put OI', 'Put Δ'].map((x) => (
-                      <th className="p-2" key={x}>
-                        {x}
-                      </th>
+          <div className="flex items-center gap-3 flex-wrap text-xs">
+            <button className={greeks ? '' : 'action'} onClick={() => setGreeks(false)}>
+              Open interest
+            </button>
+            <button className={greeks ? 'action' : ''} onClick={() => setGreeks(true)}>
+              Option Greeks
+            </button>
+            <button className="ml-auto text-violet-300" onClick={() => setAll((v) => !v)}>
+              {all ? 'Near spot' : 'All ' + view.rows.length + ' strikes'}
+            </button>
+          </div>
+          <div className="data-table" key={String(greeks) + all + view.expiry}>
+            <table>
+              <thead>
+                <tr>
+                  {titles.map((x, i) => (
+                    <th key={i}>{x}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible?.map((r) => (
+                  <tr
+                    key={r.strike}
+                    style={r.strike === atm ? { background: '#8878ff25', color: '#c8c1ff' } : undefined}
+                  >
+                    {(greeks
+                      ? [
+                          r.call.gamma,
+                          r.call.vega,
+                          r.call.theta,
+                          r.call.iv,
+                          r.callDelta,
+                          r.strike,
+                          r.putDelta,
+                          r.put.iv,
+                          r.put.theta,
+                          r.put.vega,
+                          r.put.gamma,
+                        ]
+                      : [
+                          r.call.volume,
+                          r.call.change,
+                          r.calls,
+                          r.call.ltp,
+                          r.strike,
+                          r.put.ltp,
+                          r.puts,
+                          r.put.change,
+                          r.put.volume,
+                        ]
+                    ).map((v, i) => (
+                      <td
+                        key={i}
+                        style={titles[i] === 'Strike' ? { fontWeight: 700, background: '#9585ff1c' } : {}}
+                      >
+                        {v == null ? '—' : v.toLocaleString('en-IN', { maximumFractionDigits: 6 })}
+                      </td>
                     ))}
                   </tr>
-                </thead>
-                <tbody>
-                  {view.rows.map((r) => (
-                    <tr className="border-t" key={r.strike}>
-                      {[r.callDelta, r.calls, r.strike, r.puts, r.putDelta].map((n, i) => (
-                        <td key={i} className="p-2">
-                          {n ?? '—'}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">
+            Nearest strike {atm}. ΔOI compares current and previous open interest. Gaps indicate missing
+            provider values. Scroll the table for both sides.
+          </p>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">

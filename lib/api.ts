@@ -77,7 +77,7 @@ export const api = {
   // Ultra-fast single-call bundle endpoint (Summary + History + Indicators)
   getStockBundle: (ticker: string, period = '1y', interval = '1d') =>
     fetchAPI<StockBundleResponse>(
-      `/api/stocks/${encodeURIComponent(ticker)}/bundle?period=${period}&interval=${interval}`,
+      `/api/stocks/${encodeURIComponent(ticker)}/bundle?only=chart&period=${period}&interval=${interval}`,
       { ttlMs: 0, cache: 'no-store' },
     ),
 

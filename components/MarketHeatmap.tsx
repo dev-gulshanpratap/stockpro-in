@@ -45,7 +45,7 @@ export function MarketHeatmap({ onSelectStock, quotes }: MarketHeatmapProps) {
               <LayoutGrid className="h-5 w-5" />
             </div>
             <div>
-              <CardTitle className="text-base font-black uppercase">Sector heatmap</CardTitle>
+              <CardTitle className="text-base font-semibold">Sector heatmap</CardTitle>
               <CardDescription className="text-xs">
                 Day change · Select a stock to open its chart
               </CardDescription>
@@ -94,7 +94,7 @@ export function MarketHeatmap({ onSelectStock, quotes }: MarketHeatmapProps) {
         </div>
 
         {/* Dynamic Responsive Treemap Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2.5">
           {!filteredStocks.length && (
             <p className="col-span-full text-sm text-muted-foreground">
               No quotes available for this sector.
@@ -119,9 +119,7 @@ export function MarketHeatmap({ onSelectStock, quotes }: MarketHeatmapProps) {
                     <span className="text-xs font-black block tracking-tight">
                       {stock.symbol.replace('.NS', '')}
                     </span>
-                    <span className="text-[10px] opacity-80 block truncate max-w-[110px]">
-                      {stock.name}
-                    </span>
+                    <span className="text-[10px] opacity-80 block truncate max-w-[110px]">{stock.name}</span>
                   </div>
 
                   <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-black/25 flex items-center gap-0.5">

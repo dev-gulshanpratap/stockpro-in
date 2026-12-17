@@ -9,6 +9,7 @@ import {
   YAxis,
   ReferenceLine,
 } from 'recharts';
+import { Sparkles } from 'lucide-react';
 import { Button } from './ui/button';
 import { formatINR, formatPercent } from '@/lib/utils';
 import { ist } from '@/lib/quote';
@@ -32,8 +33,9 @@ export function PredictionPanel({
   );
   if (!p)
     return (
-      <div className="panel text-center space-y-4 py-10">
-        <h3 className="font-bold text-lg">{horizonMinutes} minute scenario</h3>
+      <div className="panel forecast-start text-center space-y-4 py-10">
+        <Sparkles className="mx-auto text-violet-300" size={34} />
+        <h3 className="font-semibold text-xl">{horizonMinutes}-minute scenario</h3>
         <p className="text-sm text-muted-foreground">
           Compare recent five-minute candles with similar historical periods.
         </p>
@@ -59,7 +61,7 @@ export function PredictionPanel({
             {p.symbol} · {p.horizon_minutes} minutes {p.history_only ? '· Historical' : ''}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Yahoo candles · {ist(Date.parse(p.as_of))} · {formatINR(p.current_price)}
+            {p.source || 'Market'} candles · {ist(Date.parse(p.as_of))} · {formatINR(p.current_price)}
           </p>
         </div>
         {action}
@@ -128,10 +130,16 @@ export function PredictionPanel({
             Direction {m.directional_accuracy}% · MAE {formatINR(m.mae)} · RMSE {formatINR(m.rmse!)}
           </p>
         )}
+        {m.baseline_mae != null && (
+          <p className="hint">
+            Unchanged-price MAE {formatINR(m.baseline_mae)} · Actual close inside the historical range in{' '}
+            {m.coverage}% of test windows.
+          </p>
+        )}
         <p className="text-xs leading-relaxed text-muted-foreground">
           Each historical test uses earlier examples only. The model compares RSI, the EMA spread, MACD
-          histogram and recent returns over one month of five-minute bars. Accuracy covers all tested median
-          directions, including cases without a paper signal.
+          histogram and recent returns over roughly one month of five-minute bars. Accuracy covers all tested
+          median directions, including cases without a paper signal.
         </p>
       </div>
     </div>

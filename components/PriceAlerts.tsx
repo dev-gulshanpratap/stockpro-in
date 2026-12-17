@@ -69,20 +69,41 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [activeNotification, setActiveNotification] = useState<string | null>(null);
 
+  const [storageError, failed] = useState(false);
+  function persist(rows: PriceAlert[]) {
+    try {
+      localStorage.setItem('stockprophet_price_alerts', JSON.stringify(rows));
+      failed(false);
+    } catch {
+      failed(true);
+    }
+  }
   // Load alerts from localStorage
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
       const saved = JSON.parse(localStorage.getItem('stockprophet_price_alerts') || '[]');
-      setAlerts(saved);
+      if (Array.isArray(saved))
+        setAlerts(
+          saved.filter(
+            (x) =>
+              x &&
+              typeof x.symbol === 'string' &&
+              typeof x.note === 'string' &&
+              Number.isFinite(x.targetPrice) &&
+              x.targetPrice > 0,
+          ),
+        );
     } catch (e) {
-      console.error(e);
+      failed(true);
     }
   }, []);
 
   // Update target default when symbol or price changes
   useEffect(() => {
-    setTargetPrice(Math.round(currentPrice * (condition === 'ABOVE' ? 1.015 : 0.985)));
+    setTargetPrice(
+      Math.max(0.01, Math.round(100 * currentPrice * (condition === 'ABOVE' ? 1.015 : 0.985)) / 100),
+    );
   }, [symbol, condition]);
 
   // Real-time alert monitor
@@ -94,15 +115,11 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
       if (a.symbol === symbol && !a.triggered) {
         if (a.condition === 'ABOVE' && currentPrice >= a.targetPrice) {
           hasTriggered = true;
-          setActiveNotification(
-            `🎯 Alert Triggered: ${symbol} crossed ABOVE ₹${a.targetPrice}! (${a.note})`,
-          );
+          setActiveNotification(`🎯 Alert Triggered: ${symbol} crossed ABOVE ₹${a.targetPrice}! (${a.note})`);
           return { ...a, triggered: true };
         } else if (a.condition === 'BELOW' && currentPrice <= a.targetPrice) {
           hasTriggered = true;
-          setActiveNotification(
-            `🛑 Alert Triggered: ${symbol} dropped BELOW ₹${a.targetPrice}! (${a.note})`,
-          );
+          setActiveNotification(`🛑 Alert Triggered: ${symbol} dropped BELOW ₹${a.targetPrice}! (${a.note})`);
           return { ...a, triggered: true };
         }
       }
@@ -110,15 +127,17 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
     });
 
     if (hasTriggered) {
+      const host = document.getElementById('alerts') as HTMLDetailsElement | null;
+      if (host) host.open = true;
       if (soundEnabled) playAlertChime();
       setAlerts(updated);
-      localStorage.setItem('stockprophet_price_alerts', JSON.stringify(updated));
+      persist(updated);
     }
   }, [currentPrice, symbol, alerts, soundEnabled, active]);
 
   const handleAddAlert = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetPrice || targetPrice <= 0) return;
+    if (!Number.isFinite(targetPrice) || targetPrice <= 0) return;
 
     const newAlert: PriceAlert = {
       id: 'ALT-' + Date.now(),
@@ -126,25 +145,29 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
       condition,
       targetPrice,
       note: note.trim() || (condition === 'ABOVE' ? 'Breakout Target' : 'Stop Loss Guard'),
-      createdAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      createdAt: new Date().toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      }),
       triggered: false,
     };
 
     const next = [newAlert, ...alerts];
     setAlerts(next);
-    localStorage.setItem('stockprophet_price_alerts', JSON.stringify(next));
+    persist(next);
   };
 
   const handleDeleteAlert = (id: string) => {
     const next = alerts.filter((a) => a.id !== id);
     setAlerts(next);
-    localStorage.setItem('stockprophet_price_alerts', JSON.stringify(next));
+    persist(next);
   };
 
   const handleClearTriggered = () => {
     const next = alerts.filter((a) => a.symbol !== symbol || !a.triggered);
     setAlerts(next);
-    localStorage.setItem('stockprophet_price_alerts', JSON.stringify(next));
+    persist(next);
     setActiveNotification(null);
   };
 
@@ -152,6 +175,7 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
 
   return (
     <Card className="bg-card border-border/80 rounded-2xl shadow-sm mb-6 overflow-hidden">
+      {storageError && <p role="alert">Alert storage unavailable. Changes may be lost on reload.</p>}
       {/* Active Trigger Notification Toast Banner */}
       {activeNotification && (
         <div className="bg-emerald-500 text-black px-4 py-3 font-extrabold text-xs flex items-center justify-between animate-bounce">
@@ -239,7 +263,9 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
             </label>
             <Input
               type="number"
-              step="0.05"
+              min="0.01"
+              step="0.01"
+              aria-label="Target price"
               value={targetPrice}
               onChange={(e) => setTargetPrice(Number(e.target.value) || 0)}
               className="h-8 text-xs font-black"
@@ -253,6 +279,8 @@ export function PriceAlerts({ symbol, currentPrice, active }: PriceAlertsProps) 
             </label>
             <Input
               type="text"
+              aria-label="Alert note"
+              maxLength={240}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="e.g. Resistance Breakout / Trailing Stop"

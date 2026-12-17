@@ -24,9 +24,7 @@ export function MarketScreener({
         <div className="flex items-center gap-2">
           <Zap className="h-5 w-5 text-amber-400" />
           <h3 className="font-bold text-base tracking-tight text-foreground">Market Screeners & Radar</h3>
-          <span className="text-xs text-muted-foreground hidden md:inline">
-            • Same snapshot as the heatmap
-          </span>
+          <span className="text-xs text-muted-foreground hidden md:inline">· All sectors</span>
         </div>
 
         {/* Tab Buttons */}
@@ -40,7 +38,7 @@ export function MarketScreener({
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            🔥 Top Gainers
+            Top Gainers
           </button>
           <button
             type="button"
@@ -51,7 +49,7 @@ export function MarketScreener({
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            🔻 Top Losers
+            Top Losers
           </button>
           <button
             type="button"
@@ -62,7 +60,7 @@ export function MarketScreener({
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            🚀 Within 3% of 52W High
+            Within 3% of 52W High
           </button>
           <button
             type="button"
@@ -73,7 +71,7 @@ export function MarketScreener({
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            ⚡ Top Volume
+            Top Volume
           </button>
         </div>
       </div>
@@ -117,9 +115,7 @@ export function MarketScreener({
                     {formatINR(stock.price)}
                   </span>
                   {activeTab === 'breakouts' && stock.high52 && (
-                    <span className="text-[9px] text-sky-400 font-mono">
-                      52W: {formatINR(stock.high52)}
-                    </span>
+                    <span className="text-[9px] text-sky-400 font-mono">52W: {formatINR(stock.high52)}</span>
                   )}
                 </div>
               </button>

@@ -193,9 +193,7 @@ export function StockExplorer({
           <div className="p-8 text-center text-xs text-muted-foreground border border-dashed rounded-xl flex flex-col items-center justify-center gap-2">
             <Star className="h-6 w-6 text-yellow-500/60" />
             {selectedCategory === 'MY_WATCHLIST' ? (
-              <span>
-                Aapki Watchlist abhi khali hai. Kisi bhi stock par ★ click karke yahan add karein!
-              </span>
+              <span>Aapki Watchlist abhi khali hai. Kisi bhi stock par ★ click karke yahan add karein!</span>
             ) : (
               <span>No stocks found in this category. Search bar se search karein.</span>
             )}

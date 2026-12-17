@@ -1,3 +1,4 @@
+import { getInstrumentKey, upstoxData } from './upstox-service';
 import { INDIAN_STOCKS } from './stocks-db';
 import type { SentimentResponse, NewsArticle } from './types';
 import { normalizeTicker } from './yahoo-service';
@@ -68,7 +69,19 @@ export function relevantHeadline(sym: string, title: string, tags: unknown) {
       .trim();
   const line = ' ' + clean(title) + ' ';
   if (sym === 'RELIANCE.NS' && /reliance\s*\(rs\)/i.test(title)) return false;
-  if (Array.isArray(tags) && tags.length) return tags.includes(sym);
+  if (
+    Array.isArray(tags) &&
+    tags.some((t) => typeof t === 'string' && t.replace(/\.(BO|NS)$/, '') === sym.replace(/\.(BO|NS)$/, ''))
+  )
+    return true;
+  if (
+    Array.isArray(tags) &&
+    tags.length &&
+    sym === 'RELIANCE.NS' &&
+    !line.includes(' reliance industries ') &&
+    !line.includes(' ril ')
+  )
+    return false;
   const name = INDIAN_STOCKS.find((x) => x.symbol === sym)?.name;
   const alias: Record<string, string[]> = {
     'RELIANCE.NS': ['Reliance Industries', 'RIL', 'Jio Platforms'],
@@ -81,75 +94,86 @@ export function relevantHeadline(sym: string, title: string, tags: unknown) {
 
 export async function getStockSentiment(ticker: string): Promise<SentimentResponse> {
   const sym = normalizeTicker(ticker);
-  const cleanName = sym;
+  const key = getInstrumentKey(sym);
+  const company = INDIAN_STOCKS.find((x) => x.symbol === sym)?.name || sym;
   const seen = new Set<string>();
-
-  const articles: NewsArticle[] = [];
-  let totalScore = 0;
-
-  try {
-    const url = `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(cleanName)}&quotesCount=0&newsCount=12`;
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      },
-      signal: AbortSignal.timeout(4500),
-      next: { revalidate: 300 },
+  const feeds: string[] = [],
+    articles: NewsArticle[] = [];
+  const add = (title: unknown, link: unknown, time: number, source: string) => {
+    if (
+      typeof title !== 'string' ||
+      typeof link !== 'string' ||
+      !/^https:\/\//i.test(link) ||
+      !Number.isFinite(time) ||
+      time > Date.now() + 60000 ||
+      time < Date.now() - 14 * 86400000
+    )
+      return;
+    const id = title.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const score = scoreHeadline(title);
+    articles.push({
+      title,
+      source,
+      url: link,
+      published: new Date(time).toISOString(),
+      sentiment_score: score,
+      sentiment_label: score > 0.1 ? 'POSITIVE' : score < -0.1 ? 'NEGATIVE' : 'NEUTRAL',
     });
-
-    if (!res.ok) throw Error('News unavailable');
-    if (res.ok) {
-      const data = await res.json();
-      for (const item of data.news || []) {
-        const title = item.title;
-        if (
-          typeof title !== 'string' ||
-          !relevantHeadline(sym, title, item.relatedTickers) ||
-          !/^https?:\/\//.test(item.link)
-        )
-          continue;
-        const key = title.toLowerCase().replace(/\W/g, '');
-        if (
-          seen.has(key) ||
-          articles.length >= 10 ||
-          !Number.isFinite(item.providerPublishTime) ||
-          Math.abs(Date.now() - item.providerPublishTime * 1000) > 14 * 86400000
-        )
-          continue;
-        seen.add(key);
-
-        const score = scoreHeadline(title);
-        totalScore += score;
-
-        const sentLabel = score > 0.1 ? 'POSITIVE' : score < -0.1 ? 'NEGATIVE' : 'NEUTRAL';
-        let pubTime = new Date().toISOString();
-        if (item.providerPublishTime) {
-          pubTime = new Date(item.providerPublishTime * 1000).toISOString();
-        }
-
-        articles.push({
-          title,
-          source: item.publisher || 'Yahoo Finance',
-          url: item.link || '#',
-          published: pubTime,
-          sentiment_score: score,
-          sentiment_label: sentLabel,
-        });
-      }
-    }
-  } catch (e) {
-    throw Error('News unavailable');
-  }
-
-  const count = articles.length || 1;
-  const overallScore = Math.round((totalScore / count) * 100) / 100;
-  const overallLabel = overallScore > 0.1 ? 'BULLISH' : overallScore < -0.1 ? 'BEARISH' : 'NEUTRAL';
-
+  };
+  const yahoo = async (q: string) => {
+    const r = await fetch(
+      'https://query2.finance.yahoo.com/v1/finance/search?' +
+        new URLSearchParams({ q, quotesCount: '0', newsCount: '25' }),
+      {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(4000),
+        next: { revalidate: 600 },
+      },
+    );
+    if (!r.ok) return;
+    const input = (await r.json()).news;
+    if (!Array.isArray(input)) return;
+    if (!feeds.includes('Yahoo')) feeds.push('Yahoo');
+    for (const item of input)
+      if (typeof item?.title === 'string' && relevantHeadline(sym, item.title, item.relatedTickers))
+        add(
+          item.title,
+          item.link,
+          item.providerPublishTime * 1000,
+          String(item.publisher || 'Yahoo Finance'),
+        );
+  };
+  await Promise.allSettled([
+    yahoo(sym),
+    ...(company !== sym ? [yahoo(company)] : []),
+    (async () => {
+      if (!key) return;
+      const response = await upstoxData('v2/news', { category: 'instrument_keys', instrument_keys: key });
+      const items = response?.[key];
+      if (!Array.isArray(items)) return;
+      feeds.push('Upstox');
+      for (const item of items) add(item?.heading, item?.article_link, item?.published_time, 'Upstox');
+    })(),
+  ]);
+  if (!feeds.length) throw Error('No news services responded');
+  const latest = articles.sort((a, b) => b.published.localeCompare(a.published)).slice(0, 12);
+  const overallScore =
+    Math.round(
+      (latest.reduce((sum, item) => sum + item.sentiment_score, 0) / Math.max(1, latest.length)) * 100,
+    ) / 100;
   return {
     symbol: sym,
+    feeds,
     overall_score: overallScore,
-    overall_label: articles.length ? overallLabel : 'UNAVAILABLE',
-    articles: articles.slice(0, 10),
+    overall_label: !latest.length
+      ? 'UNAVAILABLE'
+      : overallScore > 0.1
+        ? 'BULLISH'
+        : overallScore < -0.1
+          ? 'BEARISH'
+          : 'NEUTRAL',
+    articles: latest,
   };
 }

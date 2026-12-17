@@ -10,6 +10,7 @@ function saveCsv(rows: (string | number)[][], file: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+import { Spark } from './IndicesBar';
 import { BacktestResult } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from './ui/card';
 import { Button } from './ui/button';
@@ -89,6 +90,10 @@ export function BacktestPanel({ backtest, loading, onRun }: BacktestPanelProps) 
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="relative h-40 rounded-xl bg-secondary/30 gain">
+          <Spark data={backtest.equity.map((e) => e.value)} />
+          <small className="absolute top-2 left-3 text-muted-foreground">Account value · daily</small>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="p-3 bg-muted/50 rounded-lg border">
             <p className="text-xs text-muted-foreground mb-1">Strategy Return</p>

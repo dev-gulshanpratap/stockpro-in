@@ -87,12 +87,13 @@ export function StockSearch({ onSelect }: StockSearchProps) {
   }, []);
 
   return (
-    <div className="relative order-last lg:order-none w-full lg:max-w-md" ref={containerRef}>
+    <div className="relative searchbox" ref={containerRef}>
       <div className="relative">
         <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
+          id="stock-search"
           type="search"
-          placeholder="Search NSE / BSE stocks"
+          placeholder="Search stocks or indices…"
           role="combobox"
           aria-label="Search stocks"
           aria-expanded={isOpen}
@@ -131,9 +132,8 @@ export function StockSearch({ onSelect }: StockSearchProps) {
           }}
           onFocus={() => setIsOpen(true)}
         />
-        {busy && (
-          <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
-        )}
+        {!busy && !query && <kbd>/</kbd>}
+        {busy && <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
       </div>
 
       {isOpen && (

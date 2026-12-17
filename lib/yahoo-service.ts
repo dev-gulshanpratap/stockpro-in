@@ -1,3 +1,4 @@
+import { schedule } from './sessions';
 import { positive, quoteNumbers } from './quote';
 import { INDIAN_STOCKS, MARKET_INDICES } from './stocks-db';
 import type { SearchResult, StockSummary, HistoryResponse, OHLCVBar } from './types';
@@ -14,30 +15,8 @@ export function normalizeTicker(ticker: string): string {
   return sym;
 }
 
-export function getMarketStatus(): 'open' | 'closed' | 'pre-market' {
-  // Indian Standard Time (IST) is UTC+5:30
-  const istDate = new Date(Date.now() + 330 * 60000);
-  const day = istDate.getUTCDay();
-  // Saturday = 6, Sunday = 0
-  if (day === 0 || day === 6) {
-    return 'closed';
-  }
-
-  const hours = istDate.getUTCHours();
-  const minutes = istDate.getUTCMinutes();
-  const totalMins = hours * 60 + minutes;
-
-  // Pre-market: 09:00 to 09:15
-  if (totalMins >= 540 && totalMins < 555) {
-    return 'pre-market';
-  }
-
-  // Market open: 09:15 to 15:30
-  if (totalMins >= 555 && totalMins < 930) {
-    return 'open';
-  }
-
-  return 'closed';
+export function getMarketStatus() {
+  return schedule(Date.now(), '').status;
 }
 
 const YAHOO_HEADERS = {
@@ -112,6 +91,7 @@ export async function getStockSummary(ticker: string): Promise<StockSummary> {
   const { sym, result, fetched, stale } = await fetchRawChart(ticker, '5d', '1d');
   const meta = result.meta;
   const candles = result.indicators?.quote?.[0];
+  if (meta.currency && meta.currency !== 'INR') throw Error('Currency mismatch');
   const current = meta.regularMarketPrice;
   const times: number[] = result.timestamp || [];
   const today = Number(meta.regularMarketTime) || times.at(-1);
@@ -206,6 +186,7 @@ export async function getStockHistory(
     period,
     interval,
     bars,
+    source: 'Yahoo',
   };
 }
 

@@ -2,9 +2,11 @@ import type { PredictionResponse } from '@/lib/types';
 export function BeginnerVerdict({
   prediction: p,
   expired,
+  hi = false,
 }: {
   prediction: PredictionResponse;
   expired: boolean;
+  hi?: boolean;
 }) {
   const wait = expired || p.history_only || p.signal.direction === 'NEUTRAL';
   return (
@@ -19,13 +21,21 @@ export function BeginnerVerdict({
     >
       <b>{wait ? 'WAIT' : p.signal.direction + ' · Paper scenario'}</b>
       <p className="text-sm mt-1">
-        {p.history_only
-          ? 'Yeh historical scenario hai. Is par paper entry band hai.'
-          : expired
-            ? 'Yeh forecast purana hai. Refresh karein.'
-            : wait
-              ? 'Abhi koi paper trade setup active nahi hai.'
-              : 'Yeh practice ke liye simulated setup hai.'}
+        {!hi
+          ? p.history_only
+            ? 'Historical scenario only. Paper entry is disabled.'
+            : expired
+              ? 'Forecast expired. Refresh it to continue.'
+              : wait
+                ? 'No paper setup for this horizon.'
+                : 'For paper practice only.'
+          : p.history_only
+            ? 'यह पुराना परिदृश्य है। पेपर ट्रेड की एंट्री बंद है।'
+            : expired
+              ? 'समय पूरा हो गया। फिर से अनुमान लगाएँ।'
+              : wait
+                ? 'अभी पेपर ट्रेड का संकेत नहीं है।'
+                : 'केवल अभ्यास के लिए।'}
       </p>
     </div>
   );

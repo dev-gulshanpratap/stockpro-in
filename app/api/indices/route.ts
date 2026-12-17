@@ -1,13 +1,18 @@
-import { NextResponse } from 'next/server';
+import { indexClose } from '@/lib/index-close';
 import { MARKET_INDICES } from '@/lib/stocks-db';
 import { marketBatch } from '@/lib/upstox-service';
 import { getStockSummary } from '@/lib/yahoo-service';
 export const dynamic = 'force-dynamic';
-export async function GET() {
-  const live = await marketBatch(MARKET_INDICES.map((i) => i.symbol));
-  const rows = await Promise.all(
+let saved: { until: number; data: Promise<any[]> } | undefined;
+async function read() {
+  const batch = marketBatch(MARKET_INDICES.map((i) => i.symbol));
+  return Promise.all(
     MARKET_INDICES.map(async (i) => {
-      const q = live.get(i.symbol) ?? (await getStockSummary(i.symbol).catch(() => null));
+      const q =
+        (await batch).get(i.symbol) ??
+        (i.symbol === 'BSE-BANK.BO'
+          ? await indexClose(i.symbol)
+          : await getStockSummary(i.symbol).catch(() => indexClose(i.symbol)));
       return q && !q.stale
         ? {
             ...i,
@@ -15,9 +20,13 @@ export async function GET() {
             change: q.day_change,
             change_pct: q.day_change_pct,
             source: q.feed_source,
+            asOf: q.traded_at || q.quoted_at,
           }
-        : null;
+        : { ...i, value: null };
     }),
   );
-  return NextResponse.json(rows.filter(Boolean));
+}
+export async function GET() {
+  if (!saved || Date.now() >= saved.until) saved = { until: Date.now() + 20000, data: read() };
+  return Response.json(await saved.data);
 }

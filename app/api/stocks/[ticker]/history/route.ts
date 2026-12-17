@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStockHistory } from '@/lib/yahoo-service';
+import { getStockHistory } from '@/lib/history';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ ticker: string }> }) {
   const { searchParams } = new URL(req.url);

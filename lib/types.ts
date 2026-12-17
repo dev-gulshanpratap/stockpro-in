@@ -41,6 +41,7 @@ export interface OHLCVBar {
 }
 
 export interface HistoryResponse {
+  source?: string;
   symbol: string;
   period: string;
   interval: string;
@@ -66,6 +67,7 @@ export interface IndicatorData {
 }
 
 export interface IndicatorResponse {
+  source?: string;
   symbol: string;
   period: string;
   interval: string;
@@ -73,7 +75,7 @@ export interface IndicatorResponse {
 }
 
 export interface StockBundleResponse {
-  summary: StockSummary;
+  summary: StockSummary | null;
   history: HistoryResponse;
   indicators: IndicatorResponse;
 }
@@ -112,6 +114,8 @@ export interface PredictionSignal {
 export interface ModelMetrics {
   samples: number;
   matches: number;
+  baseline_mae?: number | null;
+  coverage?: number | null;
   mae: number | null;
   rmse: number | null;
   directional_accuracy: number | null;
@@ -119,6 +123,7 @@ export interface ModelMetrics {
 }
 
 export interface PredictionResponse {
+  source?: string;
   symbol: string;
   current_price: number;
   horizon_minutes: number;
@@ -141,6 +146,7 @@ export interface NewsArticle {
 }
 
 export interface SentimentResponse {
+  feeds?: string[];
   symbol: string;
   overall_score: number;
   overall_label: string;

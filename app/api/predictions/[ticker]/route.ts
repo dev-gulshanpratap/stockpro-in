@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStockHistory } from '@/lib/yahoo-service';
+import { getStockHistory } from '@/lib/history';
 import { calculateIndicators } from '@/lib/indicator-service';
 import { generatePrediction, horizons } from '@/lib/quant-predictor';
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tic
   try {
     const h = await getStockHistory((await params).ticker, '1mo', '5m');
     const indicators = calculateIndicators(h.symbol, h.period, h.interval, h.bars);
-    return NextResponse.json(generatePrediction(h.symbol, h.bars, indicators.data, horizon));
+    return NextResponse.json({
+      ...generatePrediction(h.symbol, h.bars, indicators.data, horizon),
+      source: h.source,
+    });
   } catch {
     return NextResponse.json({ error: 'Insufficient intraday market data' }, { status: 503 });
   }

@@ -58,7 +58,8 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
               <Newspaper className="h-4 w-4" /> News Sentiment
             </CardTitle>
             <CardDescription>
-              Based on {sentiment.articles.length} matched headlines · keyword scoring
+              Based on {sentiment.articles.length} matched headlines · {sentiment.feeds?.join(' + ')} ·
+              keyword scoring
             </CardDescription>
           </div>
           {sentiment.articles.length > 0 && (
@@ -97,7 +98,7 @@ export function SentimentPanel({ sentiment, loading, onAnalyze }: SentimentPanel
         ))}
         {sentiment.articles.length === 0 && (
           <p className="text-sm text-muted-foreground text-center py-4">
-            No matching headlines in the past 14 days. Sentiment unavailable.
+            No matching headlines in the available feeds (up to 14 days). Sentiment unavailable.
           </p>
         )}
       </CardContent>

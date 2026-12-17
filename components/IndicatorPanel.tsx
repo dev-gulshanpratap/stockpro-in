@@ -78,20 +78,10 @@ export function IndicatorPanel({ indicators }: IndicatorPanelProps) {
             <Tooltip content={<CustomTooltip />} />
             <Bar dataKey="macd_histogram" name="Histogram">
               {data.map((entry, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={(entry.macd_histogram || 0) >= 0 ? '#22c55e' : '#ef4444'}
-                />
+                <Cell key={`cell-${index}`} fill={(entry.macd_histogram || 0) >= 0 ? '#22c55e' : '#ef4444'} />
               ))}
             </Bar>
-            <Line
-              type="monotone"
-              dataKey="macd"
-              stroke="#3b82f6"
-              strokeWidth={1.5}
-              dot={false}
-              name="MACD"
-            />
+            <Line type="monotone" dataKey="macd" stroke="#3b82f6" strokeWidth={1.5} dot={false} name="MACD" />
             <Line
               type="monotone"
               dataKey="macd_signal"

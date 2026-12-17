@@ -281,13 +281,13 @@ test('ignores unfinished candles, rejects invalid horizons and blocks stale sign
   assert.equal(stale.signal.stop_loss, undefined);
 });
 
-test('search offers distinct Tata Motors symbols and avoids an incorrect midpoint index key', async (t) => {
+test('search offers distinct Tata Motors symbols and uses the exact Midcap 50 key', async (t) => {
   const { searchStocks } = require('../lib/yahoo-service.ts');
   t.mock.method(global, 'fetch', async () => Response.json({ quotes: [] }));
   const rows = await searchStocks('tatamotors');
   assert.deepEqual(rows.map((s) => s.symbol).sort(), ['TMCV.NS', 'TMPV.NS']);
   assert.notEqual(getInstrumentKey('TMCV.NS'), getInstrumentKey('TMPV.NS'));
-  assert.equal(getInstrumentKey('^NSEMDCP50'), null);
+  assert.equal(getInstrumentKey('^NSEMDCP50'), 'NSE_INDEX|Nifty Midcap 50');
 });
 test('instrument refresh ignores other exchanges and ambiguous matches', () => {
   const { instruments } = require('../scripts/build-upstox-map.js');
@@ -343,4 +343,244 @@ test('deny retired credentials, even with accidental padding, and allow a replac
   assert.equal(usableCredential('  retired-fixture\n', fingerprint), null);
   assert.equal(usableCredential(undefined), null);
   assert.equal(usableCredential('  current-fixture ', fingerprint), 'current-fixture');
+});
+
+const { capture, settle, score, simulation } = require('../lib/journal.ts');
+const { parseBars, getStockHistory: historyService } = require('../lib/history.ts');
+const { schedule, parseDays, istDate } = require('../lib/sessions.ts');
+const { candleStudy } = require('../lib/study.ts');
+const { ticks } = require('../lib/ltpc.ts');
+const { validate, restore } = require('../lib/backup.ts');
+const { getStockSentiment } = require('../lib/sentiment-engine.ts');
+test('exact BSE index keys stay separate from NSE Bank', () => {
+  assert.equal(getInstrumentKey('BSE-BANK.BO'), 'BSE_INDEX|BANKEX');
+  assert.equal(getInstrumentKey('^BSESN'), 'BSE_INDEX|SENSEX');
+  assert.equal(getInstrumentKey('^NSEBANK'), 'NSE_INDEX|Nifty Bank');
+});
+test('IST date, weekend, pre-open, close and exchange-specific holidays', () => {
+  const days = parseDays([
+    {
+      date: '2026-12-17',
+      closed_exchanges: ['BSE'],
+      holiday_type: 'TRADING_HOLIDAY',
+      description: 'BSE holiday',
+    },
+    { date: '2026-12-17', closed_exchanges: ['NSE'], holiday_type: 'SETTLEMENT_HOLIDAY' },
+  ]);
+  assert.equal(schedule(now, 'BSE-BANK.BO', days).status, 'closed');
+  assert.equal(schedule(now, '^NSEI', days).status, 'open');
+  assert.equal(schedule(Date.parse('2026-12-17T09:10+05:30'), '').status, 'pre-market');
+  assert.equal(schedule(Date.parse('2026-12-17T15:30+05:30'), '').status, 'closed');
+  assert.equal(schedule(Date.parse('2026-12-20T10:00+05:30'), '').status, 'closed');
+  assert.equal(istDate(Date.parse('2026-12-16T20:00Z')), '2026-12-17');
+});
+test('Upstox rejects malformed bars and removes duplicates, future candles, invalid session times', () => {
+  const r = ['2026-12-17T09:15:00+05:30', 10, 11, 9, 10, 345];
+  const out = parseBars(
+    [
+      r,
+      [r[0], 10, 11, 9, 11, 340],
+      ['2026-12-17T09:05:00+05:30', 10, 11, 9, 10],
+      ['2026-12-17T09:20:00+05:30', 10, 11, 9, 13],
+      ['2026-12-17T14:35:00+05:30', 10, 11, 9, 10],
+    ],
+    '5m',
+    now,
+  );
+  assert.equal(out.length, 1);
+  assert.equal(out[0].close, 11);
+});
+const draft = {
+  ...scenario,
+  generated_at: new Date(now).toISOString(),
+  current_price: 100,
+  trajectory: [{ predicted_price: 103 }],
+  source: 'Upstox',
+};
+const sample = capture(draft);
+const matching = {
+  symbol: q.symbol,
+  source: 'Upstox',
+  interval: '5m',
+  bars: [{ date: new Date(sample.due - 300000).toISOString(), close: 104 }],
+};
+test('forecast uses exact completed same-provider candle only', () => {
+  for (const patch of [
+    { source: 'Yahoo' },
+    { symbol: 'INFY.NS' },
+    { interval: '1d' },
+    { bars: [{ date: new Date(sample.due).toISOString(), close: 123 }] },
+  ])
+    assert.equal(settle([sample], { ...matching, ...patch }, sample.due + 600000)[0].actual, undefined);
+  assert.equal(settle([sample], matching, sample.due - 1)[0].actual, undefined);
+  const done = settle([sample], matching, sample.due + 1000)[0];
+  assert.equal(done.actual, 104);
+  assert.equal(
+    settle([done], { ...matching, bars: [{ ...matching.bars[0], close: 111 }] }, sample.due + 1000)[0].actual,
+    104,
+  );
+});
+test('late scenarios, pending entries and historical scenarios never inflate measured results', () => {
+  const old = capture({ ...draft, generated_at: new Date(sample.due + 100).toISOString() });
+  assert.equal(old.historical, true);
+  assert.equal(score([sample, { ...old, actual: 99 }]).accuracy, null);
+  assert.deepEqual(score([{ ...sample, actual: 101 }, { ...sample, actual: 97 }, old, sample]), {
+    n: 2,
+    correct: 1,
+    accuracy: 50,
+    error: 4,
+    baseline: 2,
+  });
+});
+test('practice costs are charged on entry and exit, including shorts', () => {
+  assert.equal(simulation(1, 100, 110, 10), 9.79);
+  assert.equal(simulation(-1, 110, 100, 10), 9.79);
+  assert.throws(() => simulation(1, 100, 110, -1));
+});
+test('range uses prior candles, excluding the current breakout', () => {
+  const row = { open: 10, high: 11, close: 10, low: 9 };
+  const info = candleStudy([row, row, { ...row, high: 13, close: 12 }]);
+  assert.deepEqual(info, { support: 9, resistance: 11, pattern: 'Above prior range', count: 2 });
+  assert.equal(candleStudy([row, row, row]).pattern, 'Doji');
+});
+test('option greeks, volume, OI change and zero values survive parsing', () => {
+  const opt = {
+    market_data: { ltp: 100, volume: 0, oi: 20, prev_oi: 30 },
+    option_greeks: { delta: 0.6, iv: 19, gamma: 0, theta: -4.31, vega: 3 },
+  };
+  const out = optionSummary(
+    'NIFTY 50',
+    'k',
+    'exp',
+    [100, 200].map((strike_price) => ({
+      strike_price,
+      expiry: 'exp',
+      underlying_key: 'k',
+      underlying_spot_price: 112,
+      call_options: opt,
+      put_options: { market_data: { oi: 19 } },
+    })),
+  );
+  assert.equal(out.rows[0].call.theta, -4.31);
+  assert.equal(out.rows[0].call.change, -10);
+  assert.equal(out.rows[0].call.gamma, 0);
+  assert.equal(out.rows[0].call.volume, 0);
+  assert.equal(out.rows[0].put.iv, null);
+});
+function mockToken(t) {
+  const saved = process.env.UPSTOX_ACCESS_TOKEN;
+  process.env.UPSTOX_ACCESS_TOKEN = 'test-data';
+  t.after(() => {
+    if (saved == null) delete process.env.UPSTOX_ACCESS_TOKEN;
+    else process.env.UPSTOX_ACCESS_TOKEN = saved;
+  });
+}
+test('news results deduplicate providers and omit unsafe links and stale items', async (t) => {
+  mockToken(t);
+  t.mock.method(global, 'fetch', async (url) => {
+    if (url.includes('/v2/news'))
+      return Response.json({
+        status: 'success',
+        data: {
+          [getInstrumentKey('TCS.NS')]: [
+            {
+              heading: 'TCS revenue growth',
+              article_link: 'https://example.com/a',
+              published_time: Date.now(),
+            },
+          ],
+        },
+      });
+    return Response.json({
+      news: ['TCS revenue growth', 'TCS today', 'TCS old', 'TCS report'].map((title, i) => ({
+        title,
+        link: i === 1 ? 'javascript:void(0)' : 'https://example.org',
+        providerPublishTime: Date.now() / 1000 - (i === 2 ? 30 * 86400 : 340),
+      })),
+    });
+  });
+  const r = await getStockSentiment('TCS.NS');
+  assert.equal(r.articles.length, 2);
+  assert.equal(r.feeds.length, 2);
+});
+test('stream decoder ignores malformed messages and stale ticks', () => {
+  const vari = (n) => {
+    const b = [];
+    do {
+      b.push((n % 128) + (n >= 128 ? 128 : 0));
+      n = Math.floor(n / 128);
+    } while (n);
+    return b;
+  };
+  const bytes = (i, b) => [i * 8 + 2, ...vari(b.length), ...b];
+  const d = Buffer.alloc(8);
+  d.writeDoubleLE(487.25);
+  const ltpc = [9, ...d, 16, ...vari(now - 300)];
+  const map = [...bytes(1, Buffer.from('BSE_INDEX|BANKEX')), ...bytes(2, bytes(1, ltpc))];
+  const payload = Buffer.from([8, 1, ...bytes(2, map), 24, ...vari(now)]);
+  assert.deepEqual(ticks(payload, now), [
+    { key: 'BSE_INDEX|BANKEX', last: 487.25, trade: now - 300, time: now },
+  ]);
+  assert.deepEqual(ticks(payload, now + 90000), []);
+  assert.deepEqual(ticks(payload.subarray(0, 4), now), []);
+});
+test('invalid workspace is rejected before touching local storage', () => {
+  const backup = {
+    watch: ['RELIANCE.NS'],
+    paper: emptyPortfolio(),
+    alerts: [],
+    history: [sample],
+    version: 3,
+  };
+  assert.equal(validate(backup).version, 3);
+  assert.throws(() => restore({ ...backup, watch: ['/invalid/path'] }), /Invalid backup/);
+  assert.throws(() => restore({ ...backup, paper: { balance: Infinity, trades: [] } }), /Invalid backup/);
+  assert.throws(() => restore({ ...backup, history: [{ ...sample, base: 0 }] }), /Invalid backup/);
+});
+test('Upstox historical route maps BANKEX and produces ordered bars', async (t) => {
+  mockToken(t);
+  const stamp = Date.now();
+  t.mock.method(global, 'fetch', async (url) => {
+    assert.match(url, /BSE_INDEX%7CBANKEX/);
+    return Response.json({
+      status: 'success',
+      data: {
+        candles: [0, 1, 2].map((i) => [
+          new Date(stamp - i * 86400000 - 1000).toISOString(),
+          12,
+          14,
+          10,
+          13,
+          1,
+        ]),
+      },
+    });
+  });
+  const h = await historyService('BSE-BANK.BO', '1y', '1d');
+  assert.equal(h.source, 'Upstox');
+  assert.equal(h.bars.length, 3);
+  assert.ok(h.bars[0].date < h.bars[1].date);
+});
+test('index fallback only compares completed regular daily bars', () => {
+  const { lastIndexClose } = require('../lib/index-close.ts');
+  const day = 86400000;
+  const h = {
+    symbol: 'BSE-BANK.BO',
+    source: 'Upstox',
+    interval: '1d',
+    bars: [2, 1, 0].map((i) => ({
+      date: new Date(now - i * day).toISOString(),
+      open: 101,
+      high: 110,
+      low: 90,
+      close: 104 - i,
+      volume: 0,
+    })),
+  };
+  const close = lastIndexClose(h, now);
+  assert.equal(close.current_price, 103);
+  assert.equal(close.previous_close, 102);
+  assert.equal(feedState(close, true, false, now), 'Delayed');
+  assert.equal(lastIndexClose(h, now + 9 * day), null);
+  assert.equal(lastIndexClose({ ...h, symbol: 'TCS.NS' }, now), null);
 });

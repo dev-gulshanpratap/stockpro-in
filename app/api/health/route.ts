@@ -4,7 +4,7 @@ export async function GET() {
   return NextResponse.json({
     status: 'ok',
     service: 'StockProphet India',
-    version: '2.1.0',
+    version: '3.0.0',
     timestamp: new Date().toISOString(),
   });
 }

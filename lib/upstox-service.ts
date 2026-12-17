@@ -25,16 +25,21 @@ export function usableCredential(value: string | undefined, blocked = retiredDig
   return token;
 }
 
-export async function upstoxData(path: string, params: Record<string, string>) {
+export async function upstoxData(path: string, params: Record<string, string> = {}) {
   const token = usableCredential(process.env.UPSTOX_ACCESS_TOKEN);
   if (!token) return null;
   try {
-    const res = await fetch('https://api.upstox.com/' + path + '?' + new URLSearchParams(params), {
-      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(4500),
-      redirect: 'error',
-    });
+    const res = await fetch(
+      'https://api.upstox.com/' +
+        path +
+        (Object.keys(params).length ? '?' + new URLSearchParams(params) : ''),
+      {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+        redirect: 'error',
+      },
+    );
     if (!res.ok) return null;
     const payload = await res.json();
     return payload.status === 'success' ? payload.data : null;
@@ -52,7 +57,13 @@ export async function marketBatch(symbols: string[]) {
     const key = getInstrumentKey(symbol);
     if (!key) continue;
     const hit = cache.get(key);
-    if (hit && hit.quote.symbol === symbol && Date.now() - hit.at < 2000) fresh.set(symbol, hit.quote);
+    if (
+      hit &&
+      hit.quote.symbol === symbol &&
+      Date.now() - hit.at < (getMarketStatus() === 'closed' ? 30000 : 2000) &&
+      hit.quote.market_status === getMarketStatus()
+    )
+      fresh.set(symbol, hit.quote);
     else need.set(key, symbol);
   }
   if (need.size) {
@@ -64,6 +75,7 @@ export async function marketBatch(symbols: string[]) {
       if (!symbol) continue;
       const quote = fromUpstox(row, symbol, names.get(symbol) || row.symbol || symbol, getMarketStatus());
       if (quote) {
+        if (cache.size > 500) cache.delete(cache.keys().next().value!);
         fresh.set(symbol, quote);
         cache.set(row.instrument_token, { quote, at: Date.now() });
       }

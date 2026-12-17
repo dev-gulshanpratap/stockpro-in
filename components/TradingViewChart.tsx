@@ -16,11 +16,10 @@ import {
   LineStyle,
   IPriceLine,
 } from 'lightweight-charts';
-import { Button } from './ui/button';
 
 import { Skeleton } from './ui/skeleton';
 import { formatINR, formatNumber } from '@/lib/utils';
-import { CandlestickChart, ChartArea, Zap } from 'lucide-react';
+import { CandlestickChart, ChartArea, Zap, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import type { OHLCVBar, IndicatorData } from '@/lib/types';
 
 interface TradingViewChartProps {
@@ -33,6 +32,7 @@ interface TradingViewChartProps {
   onIntervalChange: (i: string) => void;
   currentPrice?: number;
   feedLabel?: string;
+  source?: string;
   dayChange?: number;
   dayChangePct?: number;
 }
@@ -50,6 +50,7 @@ export function TradingViewChart({
   onIntervalChange,
   currentPrice,
   feedLabel,
+  source,
   dayChange,
   dayChangePct,
 }: TradingViewChartProps) {
@@ -61,10 +62,17 @@ export function TradingViewChart({
   const livePriceLineRef = useRef<IPriceLine | null>(null);
   const lastBarRef = useRef<CandlestickData | null>(null);
   const lastVolumeRef = useRef<number>(0);
-  const prevPriceRef = useRef<number | null>(null);
 
-  const [priceFlash, setPriceFlash] = useState<'up' | 'down' | 'none'>('none');
   const [chartType, setChartType] = useState<'candles' | 'area'>('candles');
+  const [large, expand] = useState(false);
+  useEffect(() => {
+    if (!large) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') expand(false);
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [large]);
   const [activeOverlays, setActiveOverlays] = useState<string[]>(['EMA_9', 'EMA_21']);
   const [hoveredData, setHoveredData] = useState<{
     open: number;
@@ -109,7 +117,7 @@ export function TradingViewChart({
       volume.push({
         time: timeInSec,
         value: b.volume,
-        color: b.close >= b.open ? 'rgba(34, 197, 94, 0.4)' : 'rgba(239, 68, 68, 0.4)',
+        color: b.close >= b.open ? 'rgba(34, 211, 165, 0.34)' : 'rgba(255, 100, 125, 0.35)',
       });
 
       area.push({
@@ -146,20 +154,6 @@ export function TradingViewChart({
     }
   }, [chartData, interval]);
 
-  // Real-time flash effect when price ticks up or down
-  useEffect(() => {
-    if (!currentPrice || currentPrice <= 0) return;
-
-    if (prevPriceRef.current !== null && prevPriceRef.current !== currentPrice) {
-      const dir = currentPrice > prevPriceRef.current ? 'up' : 'down';
-      prevPriceRef.current = currentPrice;
-      setPriceFlash(dir);
-      const timer = setTimeout(() => setPriceFlash('none'), 1200);
-      return () => clearTimeout(timer);
-    }
-    prevPriceRef.current = currentPrice;
-  }, [currentPrice]);
-
   // Keep the quote marker independent of historical OHLC. Do not rewrite a completed candle.
   useEffect(() => {
     if (!currentPrice || !lastBarRef.current) return;
@@ -177,11 +171,11 @@ export function TradingViewChart({
         const isUp = dayChange !== undefined ? dayChange >= 0 : currentPrice >= last.open;
         livePriceLineRef.current = activeSeries.createPriceLine({
           price: currentPrice,
-          color: isUp ? '#22c55e' : '#ef4444',
-          lineWidth: 2,
+          color: isUp ? '#22d3a5' : '#ff647d',
+          lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
-          title: 'Quote',
+          title: '',
         });
       } catch (e) {
         console.warn('Price line error:', e);
@@ -206,7 +200,7 @@ export function TradingViewChart({
 
     const chart = createChart(container, {
       width: container.clientWidth,
-      height: 420,
+      height: container.clientHeight || 390,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: '#94a3b8',
@@ -217,8 +211,8 @@ export function TradingViewChart({
         horzLines: { color: 'rgba(148, 163, 184, 0.08)' },
       },
       crosshair: {
-        vertLine: { color: '#38bdf8', width: 1, style: 2 },
-        horzLine: { color: '#38bdf8', width: 1, style: 2 },
+        vertLine: { color: '#948bff', width: 1, style: 2 },
+        horzLine: { color: '#948bff', width: 1, style: 2 },
       },
       rightPriceScale: {
         borderColor: 'rgba(148, 163, 184, 0.2)',
@@ -255,6 +249,8 @@ export function TradingViewChart({
     // Volume series (bottom 25%)
     const volumeSeries = chart.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
+      priceLineVisible: false,
+      lastValueVisible: false,
       priceScaleId: '', // overlay scale
     });
     volumeSeries.priceScale().applyOptions({
@@ -268,31 +264,32 @@ export function TradingViewChart({
     // Main series
     if (chartType === 'candles') {
       const candleSeries = chart.addSeries(CandlestickSeries, {
-        upColor: '#22c55e',
-        downColor: '#ef4444',
+        upColor: '#22d3a5',
+        downColor: '#ff647d',
         borderVisible: false,
-        wickUpColor: '#22c55e',
-        wickDownColor: '#ef4444',
-        priceLineVisible: true,
-        lastValueVisible: true,
+        wickUpColor: '#22d3a5',
+        wickDownColor: '#ff647d',
+        priceLineVisible: !currentPrice,
+        lastValueVisible: !currentPrice,
       });
       candleSeries.setData(chartData.candles);
       candleSeriesRef.current = candleSeries;
       areaSeriesRef.current = null;
     } else {
       const areaSeries = chart.addSeries(AreaSeries, {
-        topColor: 'rgba(56, 189, 248, 0.35)',
-        bottomColor: 'rgba(56, 189, 248, 0.01)',
-        lineColor: '#38bdf8',
+        topColor: 'rgba(136, 124, 255, 0.35)',
+        bottomColor: 'rgba(136, 124, 255, 0.01)',
+        lineColor: '#948bff',
         lineWidth: 2,
-        priceLineVisible: true,
-        lastValueVisible: true,
+        priceLineVisible: !currentPrice,
+        lastValueVisible: !currentPrice,
       });
       areaSeries.setData(chartData.area);
       areaSeriesRef.current = areaSeries;
       candleSeriesRef.current = null;
     }
 
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 } });
     // Set initial last bar reference
     if (chartData.candles.length > 0) {
       lastBarRef.current = { ...chartData.candles[chartData.candles.length - 1] };
@@ -306,11 +303,11 @@ export function TradingViewChart({
         const isUp = dayChange !== undefined ? dayChange >= 0 : true;
         livePriceLineRef.current = activeSeries.createPriceLine({
           price: currentPrice,
-          color: isUp ? '#22c55e' : '#ef4444',
-          lineWidth: 2,
+          color: isUp ? '#22d3a5' : '#ff647d',
+          lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
-          title: 'Quote',
+          title: '',
         });
       } catch (e) {
         console.warn('Initial price line error:', e);
@@ -348,8 +345,8 @@ export function TradingViewChart({
         }
       };
 
-      addLine('ema_9', '#06b6d4', 'EMA_9');
-      addLine('ema_21', '#f97316', 'EMA_21');
+      addLine('ema_9', '#9585ff', 'EMA_9');
+      addLine('ema_21', '#ffb455', 'EMA_21');
       addLine('sma_50', '#a855f7', 'SMA_50');
       addLine('vwap', '#eab308', 'VWAP');
     }
@@ -404,13 +401,14 @@ export function TradingViewChart({
     // Resize observer
     const handleResize = () => {
       if (container && chart) {
-        chart.applyOptions({ width: container.clientWidth });
+        chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
       }
     };
-    window.addEventListener('resize', handleResize);
+    const observer = new ResizeObserver(handleResize);
+    observer.observe(container);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
       rangeRef.current = chart.timeScale().getVisibleLogicalRange();
       chart.remove();
       chartRef.current = null;
@@ -427,169 +425,87 @@ export function TradingViewChart({
   const isGreen = hoveredData ? hoveredData.close >= hoveredData.open : true;
 
   return (
-    <div className="bg-card border border-border/70 rounded-2xl p-2 sm:p-4 shadow-sm">
-      {/* Top Controls & Period/Interval Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-2 sm:mb-3 pb-2 sm:pb-3 border-b border-border/40">
-        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-          <span className="text-[10px] sm:text-xs font-bold text-muted-foreground sm:mr-1 uppercase tracking-wider">
-            Period:
-          </span>
+    <div className={large ? 'plot enlarged' : 'plot'}>
+      <div className="plot-tools">
+        <div className="periods">
           {PERIODS.map((p) => (
-            <Button
-              key={p}
-              variant={period === p ? 'default' : 'outline'}
-              size="sm"
-              className="h-7 px-1.5 sm:px-2.5 text-xs font-semibold"
-              onClick={() => onPeriodChange(p)}
-            >
-              {p.toUpperCase()}
-            </Button>
+            <button key={p} aria-pressed={p === period} onClick={() => onPeriodChange(p)}>
+              {p.replace('mo', 'M').toUpperCase()}
+            </button>
           ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
-          <span className="text-[10px] sm:text-xs font-bold text-muted-foreground sm:mr-1 uppercase tracking-wider">
-            Interval:
-          </span>
-          {INTERVALS.map((i) => (
-            <Button
-              key={i}
-              disabled={
-                (i === '1m' && !['1d', '5d'].includes(period)) ||
-                (['5m', '15m'].includes(i) && !['1d', '5d', '1mo'].includes(period)) ||
-                (i === '1h' && period === '5y') ||
-                (i === '1d' && period === '1d')
-              }
-              variant={interval === i ? 'default' : 'outline'}
-              size="sm"
-              className="h-7 px-1.5 sm:px-2.5 text-xs font-semibold"
-              onClick={() => onIntervalChange(i)}
-            >
-              {i}
-            </Button>
-          ))}
-
-          {/* Chart Type Toggle */}
-          <div className="flex items-center gap-1 sm:ml-2 bg-secondary/50 p-0.5 rounded-lg border border-border/40">
-            <button
-              type="button"
-              onClick={() => setChartType('candles')}
-              className={`flex gap-1 items-center px-1 sm:px-2 py-1 text-xs rounded font-medium transition-colors ${
-                chartType === 'candles'
-                  ? 'bg-primary text-primary-foreground font-bold shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <CandlestickChart size={14} />
-              <span className="sr-only sm:not-sr-only">Candles</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setChartType('area')}
-              className={`flex gap-1 items-center px-1 sm:px-2 py-1 text-xs rounded font-medium transition-colors ${
-                chartType === 'area'
-                  ? 'bg-primary text-primary-foreground font-bold shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <ChartArea size={14} />
-              <span className="sr-only sm:not-sr-only">Area</span>
-            </button>
-          </div>
+        <div className="tools">
+          <select
+            aria-label="Candle interval"
+            value={interval}
+            onChange={(e) => onIntervalChange(e.target.value)}
+          >
+            {INTERVALS.map((i) => (
+              <option
+                key={i}
+                value={i}
+                disabled={
+                  (i === '1m' && !['1d', '5d'].includes(period)) ||
+                  (['5m', '15m'].includes(i) && !['1d', '5d', '1mo'].includes(period)) ||
+                  (i === '1h' && period === '5y') ||
+                  (i === '1d' && period === '1d')
+                }
+              >
+                {i}
+              </option>
+            ))}
+          </select>
+          <button
+            aria-pressed={chartType === 'candles'}
+            title="Candles"
+            aria-label="Candles"
+            onClick={() => setChartType('candles')}
+          >
+            <CandlestickChart size={17} />
+          </button>
+          <button
+            aria-pressed={chartType === 'area'}
+            title="Area"
+            aria-label="Area"
+            onClick={() => setChartType('area')}
+          >
+            <ChartArea size={17} />
+          </button>
+          <button
+            title="Reset chart zoom"
+            aria-label="Reset chart zoom"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+          >
+            <RotateCcw size={15} />
+          </button>
+          <button
+            title="Expand chart"
+            aria-label={large ? 'Exit full chart' : 'Expand chart'}
+            onClick={() => expand(!large)}
+          >
+            {large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
         </div>
       </div>
-
-      {/* TradingView OHLCV Floating HUD Bar + Live Price Tick Badge */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 px-1 mb-2">
-        <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-          {/* Real-time Ticking Price Pill with Visual Pulse & Up/Down Flash */}
-          <div
-            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono font-black text-xs sm:text-sm transition-all duration-300 ${
-              priceFlash === 'up'
-                ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400 shadow-[0_0_12px_rgba(34,197,94,0.4)] scale-105'
-                : priceFlash === 'down'
-                  ? 'bg-rose-500/25 text-rose-300 border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.4)] scale-105'
-                  : 'bg-secondary/60 text-foreground border-border/60'
-            }`}
-            title="Latest quote"
-          >
-            <span className="relative flex h-2 w-2">
-              <span
-                className={`${feedLabel === 'Live' ? 'animate-ping' : 'hidden'} absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                  (dayChange ?? 0) >= 0 ? 'bg-emerald-400' : 'bg-rose-400'
-                }`}
-              />
-              <span
-                className={`relative inline-flex rounded-full h-2 w-2 ${
-                  (dayChange ?? 0) >= 0 ? 'bg-emerald-500' : 'bg-rose-500'
-                }`}
-              />
-            </span>
-            <span>{currentPrice ? formatINR(currentPrice) : '—'}</span>
-            {dayChange !== undefined && (
-              <span
-                className={`text-[10px] sm:text-[11px] font-bold ${dayChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}
-              >
-                {dayChange >= 0 ? '+' : ''}
-                {formatINR(dayChange)} (
-                {dayChangePct !== undefined ? `${dayChangePct >= 0 ? '+' : ''}${dayChangePct}%` : ''})
-              </span>
-            )}
-          </div>
-
-          {hoveredData ? (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-[11px] sm:text-xs">
-              <span>{hoveredData.date}</span>
-              <span>
-                O: <b className="text-foreground">{formatINR(hoveredData.open)}</b>
-              </span>
-              <span>
-                H: <b className="text-emerald-400">{formatINR(hoveredData.high)}</b>
-              </span>
-              <span>
-                L: <b className="text-rose-400">{formatINR(hoveredData.low)}</b>
-              </span>
-              <span>
-                C:{' '}
-                <b className={isGreen ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>
-                  {formatINR(hoveredData.close)}
+      <div className="ohlc">
+        {hoveredData ? (
+          <>
+            <span>{hoveredData.date}</span>
+            {(['open', 'high', 'low', 'close', 'volume'] as const).map((key) => (
+              <span key={key}>
+                {key === 'volume' ? 'Vol' : key.slice(0, 1).toUpperCase()}{' '}
+                <b className={isGreen ? 'gain' : 'loss'}>
+                  {key === 'volume' ? formatNumber(hoveredData[key]) : hoveredData[key].toFixed(2)}
                 </b>
               </span>
-              <span className="hidden sm:inline">
-                Vol: <b className="text-foreground">{formatNumber(hoveredData.volume)}</b>
-              </span>
-            </div>
-          ) : (
-            <div className="text-muted-foreground">Candle data unavailable</div>
-          )}
-        </div>
-
-        {/* Indicators Overlay Chips */}
-        <div className="flex items-center gap-1.5">
-          {['EMA_9', 'EMA_21', 'SMA_50', 'VWAP'].map((item, i) => (
-            <button
-              type="button"
-              key={item}
-              aria-pressed={activeOverlays.includes(item)}
-              className={
-                'rounded-lg py-1 px-2 border text-[10px] font-semibold transition-colors ' +
-                (activeOverlays.includes(item) ? 'bg-secondary text-white' : 'text-muted-foreground')
-              }
-              style={{
-                borderColor: activeOverlays.includes(item)
-                  ? ['#06b6d4', '#f97316', '#a855f7', '#eab308'][i]
-                  : undefined,
-              }}
-              onClick={() => toggleOverlay(item)}
-            >
-              {item.replace('_', ' ')}
-            </button>
-          ))}
-        </div>
+            ))}
+          </>
+        ) : (
+          'Candle data unavailable'
+        )}
       </div>
-
       {/* TradingView Chart Canvas Container */}
-      <div className="relative w-full h-[420px] rounded-xl overflow-hidden bg-background/40">
+      <div className="relative w-full chart-surface overflow-hidden">
         <div ref={chartContainerRef} className="w-full h-full" />
         {!bars.length && (
           <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground text-center p-5">
@@ -598,11 +514,20 @@ export function TradingViewChart({
         )}
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground px-1">
-        <span>Yahoo candles · Zoom or drag to explore</span>
-        <span className="flex items-center gap-1 font-semibold text-primary">
-          <Zap className="h-3 w-3 text-emerald-400 fill-emerald-400" /> {feedLabel} · IST
-        </span>
+      <div className="legend">
+        <div>
+          {['EMA_9', 'EMA_21', 'SMA_50', 'VWAP'].map((item, i) => (
+            <button
+              key={item}
+              aria-pressed={activeOverlays.includes(item)}
+              onClick={() => toggleOverlay(item)}
+            >
+              <i style={{ background: ['#9585ff', '#ffb455', '#c37aff', '#eab308'][i] }} />
+              {item === 'VWAP' && interval === '1d' ? 'Range VWAP' : item.replace('_', ' ')}
+            </button>
+          ))}
+        </div>
+        <span>{source || 'No'} candles · IST</span>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStockHistory } from '@/lib/yahoo-service';
+import { getStockHistory } from '@/lib/history';
 import { calculateIndicators } from '@/lib/indicator-service';
 import { marketSummary } from '@/lib/upstox-service';
 
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tick
 
   try {
     const [summary, history] = await Promise.all([
-      marketSummary((await params).ticker),
+      searchParams.get('only') === 'chart' ? null : marketSummary((await params).ticker).catch(() => null),
       getStockHistory((await params).ticker, period, interval),
     ]);
     const indicators = calculateIndicators(history.symbol, period, interval, history.bars);

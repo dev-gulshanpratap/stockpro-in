@@ -6,6 +6,10 @@ const path = require('node:path');
 function instruments(rows) {
   if (!Array.isArray(rows)) throw Error('Invalid instrument list');
   const map = {
+    'BSE-BANK.BO': 'BSE_INDEX|BANKEX',
+    '^BSESN': 'BSE_INDEX|SENSEX',
+    '^NSEMDCP50': 'NSE_INDEX|Nifty Midcap 50',
+
     '^NSEI': 'NSE_INDEX|Nifty 50',
     '^NSEBANK': 'NSE_INDEX|Nifty Bank',
     'NIFTY_FIN_SERVICE.NS': 'NSE_INDEX|Nifty Fin Service',

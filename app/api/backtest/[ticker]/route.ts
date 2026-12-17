@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStockHistory } from '@/lib/yahoo-service';
+import { getStockHistory } from '@/lib/history';
 import { calculateIndicators } from '@/lib/indicator-service';
 import { runBacktestStrategy } from '@/lib/backtest-engine';
 
